@@ -79,7 +79,7 @@ func TestEditorFailuresAndEmptyBody(t *testing.T) {
 		name, script string
 		wantErr      bool
 	}{
-		{"invalid JSON", `printf 'invalid' > "$1"`, true},
+		{"non-JSON body", `printf 'plain text' > "$1"`, false},
 		{"editor failure", "exit 9", true},
 		{"deleted file", `rm "$1"`, true},
 		{"empty body", `printf '' > "$1"`, false},
@@ -93,6 +93,9 @@ func TestEditorFailuresAndEmptyBody(t *testing.T) {
 			if err := s.Run(); (err != nil) != tc.wantErr {
 				t.Fatalf("Run() = %v", err)
 			}
+			if tc.name == "non-JSON body" && s.Body != "plain text" {
+				t.Fatalf("non-JSON edits not imported: %q", s.Body)
+			}
 			if _, err := os.Stat(s.dir); !os.IsNotExist(err) {
 				t.Fatal("temporary files leaked")
 			}
@@ -101,6 +104,100 @@ func TestEditorFailuresAndEmptyBody(t *testing.T) {
 	for _, editor := range []string{"", "'", "$(echo editor)"} {
 		if _, err := New(context.Background(), config.GUI, editor, "test", ""); err == nil {
 			t.Errorf("accepted EDITOR %q", editor)
+		}
+	}
+}
+
+func TestBodyBufferExtensionAndContent(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, extension string
+	}{
+		{"JSON", `{"ok":true}`, ".json"},
+		{"text", "plain text\n", ".txt"},
+		{"empty", "", ".txt"},
+		{"invalid JSON", `{"unfinished":`, ".txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := New(context.Background(), config.GUI, "true", "request.curl", tc.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filepath.Ext(s.Path) != tc.extension {
+				t.Fatalf("buffer path = %q, want extension %s", s.Path, tc.extension)
+			}
+			if err := s.Run(); err != nil {
+				t.Fatal(err)
+			}
+			if s.Body != tc.body {
+				t.Fatalf("body = %q, want %q", s.Body, tc.body)
+			}
+		})
+	}
+}
+
+func TestDisposableBuffer(t *testing.T) {
+	for _, mode := range []config.EditorMode{config.InLine, config.GUI, config.SidePanelTmux, config.SidePanelHerdr} {
+		for _, action := range []string{"edit", "delete", "fail", "empty"} {
+			t.Run(string(mode)+"/"+action, func(t *testing.T) {
+				dir := t.TempDir()
+				body := "plain text\nnot JSON\n"
+				if action == "empty" {
+					body = ""
+				}
+				t.Setenv("EXPECTED_BODY", body)
+				script := `test "$1" = '--wait' || exit 2
+printf '%s' "$EXPECTED_BODY" | cmp - "$2" || exit 3
+`
+				switch action {
+				case "delete":
+					script += `rm "$2"`
+				case "fail":
+					script += "exit 9"
+				default:
+					script += `printf 'changed; still not JSON' > "$2"`
+				}
+				editor := writeScript(t, dir, "my editor", script)
+				writeScript(t, dir, "tmux", `if [ "$1" = split-window ]; then
+sh -c "$6"
+printf '%%42\n'
+fi
+`)
+				writeScript(t, dir, "herdr", `case "$2" in
+split) printf '{"result":{"pane":{"pane_id":"w1:p42"}}}' ;;
+run) sh -c "$4" ;;
+esac
+`)
+				t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+				session, err := NewBuffer(context.Background(), mode, quote(editor)+" --wait", "response", body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if filepath.Base(session.Path) != "response.txt" {
+					t.Fatal(session.Path)
+				}
+				info, err := os.Stat(session.Path)
+				if err != nil || info.Mode().Perm() != 0600 {
+					t.Fatalf("buffer permissions: %v, %v", info, err)
+				}
+				if err := session.Run(); (err != nil) != (action == "fail") {
+					t.Fatalf("Run() = %v", err)
+				}
+				if session.Body != "" {
+					t.Fatal("buffer edits were imported")
+				}
+				if _, err := os.Stat(session.dir); !os.IsNotExist(err) {
+					t.Fatal("temporary buffer leaked")
+				}
+			})
+		}
+	}
+}
+
+func TestDisposableBufferMissingEditor(t *testing.T) {
+	for _, editor := range []string{"", " \t\n"} {
+		_, err := NewBuffer(context.Background(), config.InLine, editor, "response", "text")
+		if err == nil || !strings.Contains(err.Error(), "EDITOR is empty") {
+			t.Fatalf("NewBuffer() error = %v", err)
 		}
 	}
 }

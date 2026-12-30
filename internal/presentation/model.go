@@ -13,7 +13,6 @@ import (
 	"github.com/jzes/reqman/internal/config"
 	"github.com/jzes/reqman/internal/domain/request"
 	presentationcommandpanel "github.com/jzes/reqman/internal/presentation/commandpanel"
-	"github.com/jzes/reqman/internal/presentation/jsoneditor"
 	"github.com/jzes/reqman/internal/presentation/panels/headers"
 	"github.com/jzes/reqman/internal/presentation/panels/response"
 	presentationrequest "github.com/jzes/reqman/internal/presentation/request"
@@ -71,7 +70,6 @@ type Screen struct {
 	config               config.Config
 	editorCancel         context.CancelFunc
 	url                  urlPanel
-	body                 jsoneditor.Panel
 	methodList           list.Model
 	methodSelectorOpen   bool
 	requestPaths         []string
@@ -110,7 +108,6 @@ func NewScreen(requestPaths []string, rw presentationrequest.RequestWriter, rd p
 		loadedRequests: make(map[int]bool),
 		headersEditor:  headers.NewPanel(),
 		url:            newURLPanel(),
-		body:           jsoneditor.NewPanel(),
 		methodList:     newMethodList(),
 		responsePanel:  response.NewPanel(),
 		statusSpinner:  spinner.New(spinner.WithSpinner(spinner.Line)),
@@ -121,7 +118,6 @@ func NewScreen(requestPaths []string, rw presentationrequest.RequestWriter, rd p
 
 	screen.showSelectedRequestURL()
 	screen.showSelectedRequestHeaders()
-	screen.showSelectedRequestBody()
 	screen.showSelectedRequestMethod()
 	return screen
 }
@@ -134,6 +130,8 @@ func (m Screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case bodyEditedMsg:
 		return m.finishBodyEdit(msg)
+	case responseEditorClosedMsg:
+		return m.finishResponseEdit(msg)
 	case tea.WindowSizeMsg:
 		return m.updateWindowSize(msg)
 	case presentationrequest.RequestResultMessage:

@@ -109,35 +109,54 @@ Basic flow:
 Reqman creates `~/.config/reqman/config.yaml` on first launch:
 
 ```yaml
-editor-mode: internal
+editor-mode: in-line
 ```
 
 The only configuration key is `editor-mode`:
 
-- `internal`: use the built-in JSON editor (default).
-- `in-line`: suspend reqman and run `$EDITOR` in the same terminal.
+- `in-line`: suspend reqman and run `$EDITOR` in the same terminal (default).
 - `side-panel-tmux`: open `$EDITOR` in a tmux pane to the right.
 - `side-panel-herdr`: open `$EDITOR` in a Herdr pane to the right.
 - `gui`: run `$EDITOR` without controlling where its window opens.
 
-Press `i` with the body panel focused to edit. External modes require `$EDITOR`,
-which may include quoted paths and arguments, for example `EDITOR='nvim'` or
+The body panel is a read-only preview. Press `i` with it focused to edit in
+`$EDITOR`. There is no built-in editor or automatic fallback. `$EDITOR`
+may include quoted paths and arguments, for example `EDITOR='nvim'` or
 `EDITOR='code --wait'`. GUI editors must wait until the file is closed (use
 `--wait` for VS Code); otherwise reqman cannot know when editing is complete.
-Side-panel modes require the corresponding multiplexer and CLI.
+Side-panel modes require the corresponding multiplexer and CLI. An empty
+`$EDITOR` displays an error only when editing is requested; loading, navigating,
+sending, and saving requests do not require an editor.
+
+Legacy `editor-mode: internal` configurations are treated as `in-line` without
+rewriting the configuration file.
 
 The body is copied to a private directory inside the system temporary directory,
-using the request name with a `.json` extension. Save and close the editor to
-import the JSON body into reqman. Invalid JSON or editor failures preserve the
-previous body. Temporary files are removed when the editing session ends.
+using the request name with a `.json` extension for JSON content or `.txt`
+otherwise. Save and close the editor to import the body as text into reqman;
+no automatic JSON formatting or validation is performed. Editor or buffer-read
+failures preserve the previous body. Temporary files are removed when the
+editing session ends.
 Use `:w` to persist the updated request to its `.curl` file.
+
+## Response editor
+
+Press `i` with the response panel focused to enter tab navigation (green border).
+Use `h`/`l` or `Shift+Tab`/`Tab` to switch tabs, and `Esc` to return to panel
+navigation. Press `i` again to open the selected tab's content
+(Stats, Body, Headers, or Raw) in `$EDITOR`, without terminal borders, wrapping,
+or truncation. The configured `editor-mode` is used.
+GUI editors must wait until the buffer is closed.
+The buffer accepts any text, and edits are discarded when the editor closes:
+neither the request nor the response is changed. Temporary files are removed.
+An empty `$EDITOR` or an editor failure displays an error without quitting.
 
 ## TUI Controls
 
 Normal mode:
 
 - `h`, `j`, `k`, `l`: move between panels or list items.
-- `i`: edit the focused URL, headers, body, or response panel.
+- `i`: edit the focused URL, headers, or body; enter tab navigation when response is focused, then press `i` again to open the selected tab in `$EDITOR`.
 - `m`: open the method selector when the method panel is focused.
 - `Enter` or `Space`: open the method selector when method is focused, or run the request when Do is focused.
 - `a`: create a new request when the requests list is focused.

@@ -158,13 +158,18 @@ func TestResponseTabNavigation(t *testing.T) {
 	}
 }
 
-func TestResponseInsertModeTabNavigation(t *testing.T) {
+func TestResponseTabNavigationMode(t *testing.T) {
 	screen := newScreen([]request.Request{{Name: "req.curl"}})
 	screen.focusedPanel = focusedPanelResponse
 
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if !screen.insertMode {
-		t.Fatal("insert mode is false, want true")
+	screen, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if cmd != nil || !screen.insertMode || screen.editorCancel != nil {
+		t.Fatal("first i did not enter tab navigation")
+	}
+	screen.width, screen.height = 100, 30
+	border := lipgloss.NewStyle().Foreground(themeColor(appTheme.Insert)).Render("╭")
+	if !strings.Contains(screen.View(), border) {
+		t.Fatal("response tab navigation does not render insert border")
 	}
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyTab})
@@ -176,19 +181,39 @@ func TestResponseInsertModeTabNavigation(t *testing.T) {
 	if screen.responsePanel.SelectedTab() != response.TabStats {
 		t.Fatalf("selected response tab after shift+tab = %v, want stats", screen.responsePanel.SelectedTab())
 	}
+	for _, tc := range []struct {
+		key rune
+		tab response.Tab
+	}{
+		{'h', response.TabRaw},
+		{'l', response.TabStats},
+		{'l', response.TabBody},
+		{'h', response.TabStats},
+		{'j', response.TabStats},
+		{'k', response.TabStats},
+	} {
+		screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}})
+		if screen.responsePanel.SelectedTab() != tc.tab || screen.focusedPanel != focusedPanelResponse || !screen.insertMode {
+			t.Fatalf("key %q did not stay in response tab navigation", tc.key)
+		}
+	}
+	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
+	if screen.insertMode || screen.focusedPanel != focusedPanelResponse {
+		t.Fatal("escape did not leave tab navigation")
+	}
+	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	if screen.focusedPanel != focusedPanelRequests {
+		t.Fatal("h did not resume panel navigation after escape")
+	}
 }
 
-func TestResponseInsertModeRendersGreenBorder(t *testing.T) {
+func TestResponseWithoutResultDoesNotStartEditor(t *testing.T) {
 	screen := newScreen([]request.Request{{Name: "req.curl"}})
-	screen.width = 100
-	screen.height = 30
 	screen.focusedPanel = focusedPanelResponse
-	screen.insertMode = true
-
-	view := screen.View()
-	insertBorder := lipgloss.NewStyle().Foreground(themeColor(appTheme.Insert)).Render("╭")
-	if !strings.Contains(view, insertBorder) {
-		t.Fatalf("response insert mode view does not contain insert border: %q", view)
+	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	screen, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if cmd != nil || !screen.insertMode || screen.editorCancel != nil {
+		t.Fatal("started editing without a response")
 	}
 }
 

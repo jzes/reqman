@@ -5,10 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/jzes/reqman/internal/config"
 	"github.com/jzes/reqman/internal/domain/request"
 	presentationcommandpanel "github.com/jzes/reqman/internal/presentation/commandpanel"
-	"github.com/jzes/reqman/internal/presentation/jsoneditor"
 )
 
 func (scr Screen) updateWindowSize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
@@ -100,24 +98,12 @@ func (scr Screen) processEscapeKey() (tea.Model, tea.Cmd) {
 		}
 		return scr, nil
 	}
-	if scr.focusedPanel == focusedPanelBody {
-		result := scr.body.HandleEscape()
-		if result == jsoneditor.EscapeIgnored {
-			return scr, nil
-		}
-		scr.syncBodyToSelectedRequest()
-		if result == jsoneditor.EscapeToPanel {
-			scr.insertMode = false
-		}
-		return scr, nil
-	}
 	if scr.focusedPanel == focusedPanelHeaders {
 		scr.syncHeadersToSelectedRequest()
 	}
 	scr.insertMode = false
 	scr.methodSelectorOpen = false
 	scr.url.Blur()
-	scr.body.Blur()
 	return scr, nil
 }
 
@@ -161,18 +147,17 @@ func (scr Screen) processNormalMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case 'l':
 		scr.focusRightPanel()
 	case 'i':
+		if scr.focusedPanel == focusedPanelResponse {
+			scr.insertMode = true
+			return scr, nil
+		}
 		if scr.focusedPanel == focusedPanelURL {
 			scr.insertMode = true
 			cmd := scr.url.EnterNavigationMode()
 			return scr, cmd
 		}
 		if scr.focusedPanel == focusedPanelBody {
-			if scr.config.EditorMode != config.Internal {
-				return scr.startBodyEdit()
-			}
-			scr.insertMode = true
-			cmd := scr.body.EnterNavigationMode()
-			return scr, cmd
+			return scr.startBodyEdit()
 		}
 		if scr.focusedPanel != focusedPanelRequests && scr.focusedPanel != focusedPanelMethod && scr.focusedPanel != focusedPanelDoButton {
 			scr.insertMode = true
@@ -241,6 +226,24 @@ func (scr Screen) processMethodSelector(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (scr Screen) processInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch scr.focusedPanel {
+	case focusedPanelResponse:
+		switch msg.Type {
+		case tea.KeyTab:
+			scr.responsePanel.SelectNextTab()
+		case tea.KeyShiftTab:
+			scr.responsePanel.SelectPreviousTab()
+		case tea.KeyRunes:
+			if len(msg.Runes) == 1 {
+				switch msg.Runes[0] {
+				case 'h', '[':
+					scr.responsePanel.SelectPreviousTab()
+				case 'l', ']':
+					scr.responsePanel.SelectNextTab()
+				case 'i':
+					return scr.startResponseEdit()
+				}
+			}
+		}
 	case focusedPanelURL:
 		switch scr.url.Mode() {
 		case urlPanelModeNavigate:
@@ -256,25 +259,6 @@ func (scr Screen) processInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case focusedPanelHeaders:
 		if scr.headersEditor.Update(msg) {
 			scr.syncHeadersToSelectedRequest()
-		}
-	case focusedPanelBody:
-		switch scr.body.Mode() {
-		case jsoneditor.NavigateMode:
-			cmd, _ := scr.body.UpdateNavigationMode(msg)
-			return scr, cmd
-		case jsoneditor.InsertMode:
-			cmd, changed := scr.body.UpdateEditor(msg)
-			if changed {
-				scr.syncBodyToSelectedRequest()
-			}
-			return scr, cmd
-		}
-	case focusedPanelResponse:
-		switch msg.Type {
-		case tea.KeyTab:
-			scr.responsePanel.SelectNextTab()
-		case tea.KeyShiftTab:
-			scr.responsePanel.SelectPreviousTab()
 		}
 	}
 

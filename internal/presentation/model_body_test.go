@@ -1,312 +1,123 @@
 package presentation
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/cursor"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/jzes/reqman/internal/config"
 	"github.com/jzes/reqman/internal/domain/request"
-	"github.com/jzes/reqman/internal/presentation/jsoneditor"
 )
 
-func TestBodyEditorSyncsBodyToSelectedRequest(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("abc")})
-
-	if got := screen.body.Value(); got != "abc" {
-		t.Fatalf("body textarea = %q, want abc", got)
+func TestBodyPreviewIsReadOnly(t *testing.T) {
+	body := "{\"a\":  1}\ntext # not a comment"
+	scr := newScreen([]request.Request{{Body: body}, {Body: "second request"}})
+	scr.focusedPanel = focusedPanelBody
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyRunes, Runes: []rune{'x'}},
+		{Type: tea.KeyBackspace},
+		{Type: tea.KeyCtrlF},
+		{Type: tea.KeyEsc},
+	} {
+		scr, _ = updateScreen(t, scr, key)
 	}
-	if got := screen.requests[0].Body; got != "abc" {
-		t.Fatalf("request body = %q, want abc", got)
+	if scr.insertMode || scr.requests[0].Body != body || scr.renderBody(80, 10) != body {
+		t.Fatal("preview modified or formatted the body")
 	}
-}
-
-func TestBodyEditorAutocompletesBraces(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'{'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(`"a":1`)})
-
-	if got := screen.requests[0].Body; got != `{"a":1}` {
-		t.Fatalf("request body = %q, want {\"a\":1}", got)
+	scr, _ = updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	if scr.focusedPanel != focusedPanelHeaders {
+		t.Fatal("body captured normal panel navigation")
+	}
+	scr.selectNextRequest()
+	if got := scr.renderBody(80, 10); got != "second request" {
+		t.Fatalf("selected request preview = %q", got)
 	}
 }
 
-func TestBodyEditorAutocompletesBrackets(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
-
-	if got := screen.requests[0].Body; got != `[1]` {
-		t.Fatalf("request body = %q, want [1]", got)
+func TestBodyPreviewWrapsAndLimitsHeight(t *testing.T) {
+	scr := newScreen([]request.Request{{Body: "abc  defgh\n\n  ijklmnop"}})
+	if got, want := scr.renderBody(5, 3), "abc  \ndefgh\n"; got != want {
+		t.Fatalf("preview = %q, want %q", got, want)
+	}
+	if scr.requests[0].Body != "abc  defgh\n\n  ijklmnop" {
+		t.Fatal("wrapping changed body")
+	}
+	if got := newScreen(nil).renderBody(80, 5); got != "(empty)" {
+		t.Fatalf("empty list preview = %q", got)
+	}
+	if got := newScreen([]request.Request{{}}).renderBody(80, 5); got != "(empty)" {
+		t.Fatalf("empty body preview = %q", got)
 	}
 }
 
-func TestBodyEditorFormatsJSON(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: `{"a":[1,true]}`}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyCtrlF})
-
-	want := "{\n  \"a\": [\n    1,\n    true\n  ]\n}"
-	if got := screen.body.Value(); got != want {
-		t.Fatalf("body textarea = %q, want %q", got, want)
+func TestBodyExternalEditorImportsTextWithoutSaving(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	editor := filepath.Join(dir, "editor")
+	bufferPath := filepath.Join(dir, "buffer-path")
+	t.Setenv("BUFFER_PATH", bufferPath)
+	edited := "texto editado\n# not JSON\n\n"
+	t.Setenv("EDITED_BODY", edited)
+	if err := os.WriteFile(editor, []byte(`#!/bin/sh
+test "$1" = '--wait' || exit 2
+printf '{"original":true}' | cmp - "$2" || exit 3
+printf '%s' "$2" > "$BUFFER_PATH"
+printf '%s' "$EDITED_BODY" > "$2"
+`), 0700); err != nil {
+		t.Fatal(err)
 	}
-	if got := screen.requests[0].Body; got != want {
-		t.Fatalf("request body = %q, want %q", got, want)
+	t.Setenv("EDITOR", "'"+editor+"' --wait")
+	writer := &fakeWriter{}
+	scr := newScreenWithDeps([]request.Request{{Name: "test.curl", Body: `{"original":true}`}}, writer, nil)
+	scr.config.EditorMode = config.GUI
+	scr.focusedPanel = focusedPanelBody
+	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if cmd == nil {
+		t.Fatal("no editor command")
 	}
-}
-
-func TestBodyEditorFormatInvalidJSONDoesNotChangeBody(t *testing.T) {
-	body := `{"bad":`
-	screen := newScreen([]request.Request{{Body: body}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyCtrlF})
-
-	if got := screen.body.Value(); got != body {
-		t.Fatalf("body textarea = %q, want %q", got, body)
+	scr, _ = updateScreen(t, scr, cmd())
+	if scr.responseError != "" || scr.requests[0].Body != edited || scr.renderBody(80, 10) != edited || writer.calls != 0 || scr.insertMode {
+		t.Fatal("body edits were not imported as text without saving")
 	}
-	if got := screen.requests[0].Body; got != body {
-		t.Fatalf("request body = %q, want %q", got, body)
+	path, err := os.ReadFile(bufferPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestBodyNormalModeIEntersNavigationMode(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if !screen.insertMode {
-		t.Fatal("insert mode is false, want true")
+	if _, err := os.Stat(filepath.Dir(string(path))); !os.IsNotExist(err) {
+		t.Fatal("temporary body buffer leaked")
 	}
-	if screen.body.Mode() != jsoneditor.NavigateMode {
-		t.Fatalf("body mode = %v, want navigate", screen.body.Mode())
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
-	if got := screen.requests[0].Body; got != "" {
-		t.Fatalf("request body = %q, want empty", got)
+	if !scr.writeSelectedRequest("") || writer.calls != 1 || writer.request.Body != edited {
+		t.Fatal("explicit save did not persist edited body")
 	}
 }
 
-func TestBodyNavigationModeIEntersTextInsertMode(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	if screen.body.Mode() != jsoneditor.InsertMode {
-		t.Fatalf("body mode = %v, want insert", screen.body.Mode())
+func TestMissingEditorDoesNotPreventRequestManagement(t *testing.T) {
+	t.Setenv("EDITOR", "")
+	writer := &fakeWriter{}
+	doer := &fakeDoer{response: request.Response{StatusCode: 200, Body: "result"}}
+	scr := newScreenWithDeps([]request.Request{{Name: "test.curl", Body: "payload"}}, writer, doer)
+	scr.hasResponse = true
+	scr.response = request.Response{StatusCode: 201, Body: "previous result"}
+	scr.focusedPanel = focusedPanelBody
+	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if cmd != nil || scr.fatalError || scr.insertMode || !strings.Contains(scr.responseError, "EDITOR is empty") {
+		t.Fatal("missing editor did not produce a non-fatal error")
 	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
-	if got := screen.requests[0].Body; got != "x" {
-		t.Fatalf("request body = %q, want x", got)
+	if !scr.hasResponse || scr.response.Body != "previous result" || scr.requests[0].Body != "payload" {
+		t.Fatal("missing editor lost existing content")
 	}
-}
-
-func TestBodyNavigationModeAEntersTextInsertModeAfterCurrentCharacter(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: "abc\ndef"}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'X'}})
-
-	if got := screen.requests[0].Body; got != "aXbc\ndef" {
-		t.Fatalf("request body after a = %q, want %q", got, "aXbc\ndef")
+	if !scr.writeSelectedRequest("") || writer.calls != 1 {
+		t.Fatal("saving requires an editor")
 	}
-}
-
-func TestBodyNavigationModeShiftAEntersTextInsertModeAtEndOfCurrentLine(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: "abc\ndef"}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'X'}})
-
-	if got := screen.requests[0].Body; got != "abcX\ndef" {
-		t.Fatalf("request body after A = %q, want %q", got, "abcX\ndef")
+	cmd = scr.startRequest()
+	if cmd == nil {
+		t.Fatal("sending requires an editor")
 	}
-}
-
-func TestBodyEditorFormatsJSONWhenLeavingTextInsertMode(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: `{"a":[1,true]}`}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen = enterBodyTextInsertMode(t, screen)
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-
-	want := "{\n  \"a\": [\n    1,\n    true\n  ]\n}"
-	if got := screen.body.Value(); got != want {
-		t.Fatalf("body textarea = %q, want %q", got, want)
-	}
-	if got := screen.requests[0].Body; got != want {
-		t.Fatalf("request body = %q, want %q", got, want)
-	}
-}
-
-func TestBodyEscTransitionsFromInsertToNavigateToPanel(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-	screen = enterBodyTextInsertMode(t, screen)
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-	if screen.body.Mode() != jsoneditor.NavigateMode {
-		t.Fatalf("body mode = %v, want navigate", screen.body.Mode())
-	}
-	if !screen.insertMode {
-		t.Fatal("insert mode is false, want true after returning to body navigation")
-	}
-	if got := screen.body.CursorMode(); got != cursor.CursorStatic {
-		t.Fatalf("cursor mode after insert esc = %v, want static", got)
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-	if screen.body.Mode() != jsoneditor.PanelMode {
-		t.Fatalf("body mode = %v, want panel", screen.body.Mode())
-	}
-	if screen.insertMode {
-		t.Fatal("insert mode is true, want false after returning to panel mode")
-	}
-	if got := screen.body.CursorMode(); got != cursor.CursorStatic {
-		t.Fatalf("cursor mode after navigation esc = %v, want static", got)
-	}
-}
-
-func TestBodyCursorModeTracksInsertAndNavigationModes(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: ""}})
-	screen.focusedPanel = focusedPanelBody
-
-	if got := screen.body.CursorMode(); got != cursor.CursorStatic {
-		t.Fatalf("initial cursor mode = %v, want static", got)
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if got := screen.body.CursorMode(); got != cursor.CursorStatic {
-		t.Fatalf("navigation cursor mode = %v, want static", got)
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if got := screen.body.CursorMode(); got != cursor.CursorBlink {
-		t.Fatalf("insert cursor mode = %v, want blink", got)
-	}
-}
-
-func TestBodyViewRendersBarCursorOnlyInTextInsertMode(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: "abc"}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	view := screen.body.View(20, 3, true)
-	if strings.Contains(view, "|") {
-		t.Fatalf("navigation body view contains bar cursor: %q", view)
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	view = screen.body.View(20, 3, true)
-	if !strings.Contains(view, "|") {
-		t.Fatalf("insert body view does not contain bar cursor: %q", view)
-	}
-	if !strings.Contains(view, "|abc") {
-		t.Fatalf("insert body view overwrote character under cursor: %q", view)
-	}
-}
-
-func TestBodyNavigationModeMotionsStayInBodyPanel(t *testing.T) {
-	body := "one\ntwo\nthree"
-	screen := newScreen([]request.Request{{Body: body}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	for _, motion := range []rune{'h', 'j', 'k', 'l'} {
-		screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{motion}})
-		if screen.focusedPanel != focusedPanelBody {
-			t.Fatalf("focused panel after %q = %v, want body", motion, screen.focusedPanel)
-		}
-	}
-	if got := screen.requests[0].Body; got != body {
-		t.Fatalf("request body = %q, want %q", got, body)
-	}
-}
-
-func TestBodyNormalModePanelMotionsAreNotCapturedByText(t *testing.T) {
-	body := "one\ntwo\nthree"
-	screen := newScreen([]request.Request{{Body: body}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if screen.focusedPanel != focusedPanelHeaders {
-		t.Fatalf("focused panel = %v, want headers", screen.focusedPanel)
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if screen.focusedPanel != focusedPanelBody {
-		t.Fatalf("focused panel = %v, want body", screen.focusedPanel)
-	}
-
-	if got := screen.body.Value(); got != body {
-		t.Fatalf("body textarea = %q, want %q", got, body)
-	}
-	if got := screen.requests[0].Body; got != body {
-		t.Fatalf("request body = %q, want %q", got, body)
-	}
-}
-
-func TestBodyNavigationWordMotionsMoveCursor(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: "one two three"}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'X'}})
-	if got := screen.requests[0].Body; got != "one Xtwo three" {
-		t.Fatalf("request body after w = %q, want %q", got, "one Xtwo three")
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}})
-	if got := screen.requests[0].Body; got != "one XtwoY three" {
-		t.Fatalf("request body after e = %q, want %q", got, "one XtwoY three")
-	}
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
-	if got := screen.requests[0].Body; got != "one ZXtwoY three" {
-		t.Fatalf("request body after b = %q, want %q", got, "one ZXtwoY three")
-	}
-}
-
-func TestBodyNavigationModeExitFormatsJSONWithJQ(t *testing.T) {
-	screen := newScreen([]request.Request{{Body: `{"a":[1,true]}`}})
-	screen.focusedPanel = focusedPanelBody
-
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
-
-	want := "{\n  \"a\": [\n    1,\n    true\n  ]\n}"
-	if got := screen.body.Value(); got != want {
-		t.Fatalf("body textarea = %q, want %q", got, want)
-	}
-	if got := screen.requests[0].Body; got != want {
-		t.Fatalf("request body = %q, want %q", got, want)
+	scr, _ = updateScreen(t, scr, cmd())
+	if doer.calls != 1 || doer.request.Body != "payload" || !scr.hasResponse || scr.response.Body != "result" {
+		t.Fatal("could not send request without editor")
 	}
 }

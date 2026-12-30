@@ -39,6 +39,27 @@ func (p Panel) SelectedTab() Tab {
 	return p.selectedTab
 }
 
+// EditorContent returns the selected tab's text without terminal layout.
+func (p Panel) EditorContent(response request.Response) string {
+	switch p.selectedTab {
+	case TabBody:
+		return response.Body
+	case TabHeaders:
+		if response.Headers.Len() == 0 {
+			return "(empty)"
+		}
+		var builder strings.Builder
+		for _, key := range response.Headers.Names() {
+			fmt.Fprintf(&builder, "%s: %s\n", key, strings.Join(response.Headers.Values(key), ", "))
+		}
+		return builder.String()
+	case TabRaw:
+		return rawContent(response, response.Body)
+	default:
+		return renderStats(response)
+	}
+}
+
 func (p *Panel) SelectTab(tab Tab) {
 	if tab < 0 || tab >= tabCount {
 		return
@@ -244,6 +265,10 @@ func renderHeaders(response request.Response, width int) string {
 }
 
 func renderRaw(response request.Response, bodyWidth int) string {
+	return strings.TrimRight(rawContent(response, ansi.Hardwrap(response.Body, bodyWidth, true)), "\n")
+}
+
+func rawContent(response request.Response, body string) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "URL: %s\n", response.URL.String())
 	fmt.Fprintf(&builder, "Status: %s\n", response.Status)
@@ -263,10 +288,10 @@ func renderRaw(response request.Response, bodyWidth int) string {
 	if response.Body == "" {
 		builder.WriteString("  (empty)")
 	} else {
-		builder.WriteString(ansi.Hardwrap(response.Body, bodyWidth, true))
+		builder.WriteString(body)
 	}
 
-	return strings.TrimRight(builder.String(), "\n")
+	return builder.String()
 }
 
 func formatJSONBody(body string) string {

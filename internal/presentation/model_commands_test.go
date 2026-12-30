@@ -11,7 +11,6 @@ import (
 
 	"github.com/jzes/reqman/internal/app/apperror"
 	"github.com/jzes/reqman/internal/domain/request"
-	"github.com/jzes/reqman/internal/presentation/jsoneditor"
 )
 
 func TestEscDoesNotSaveRequest(t *testing.T) {
@@ -22,23 +21,20 @@ func TestEscDoesNotSaveRequest(t *testing.T) {
 
 	writer := &fakeWriter{}
 	screen := newScreenWithDeps([]request.Request{{URL: parsedURL}}, writer, nil)
-	screen.focusedPanel = focusedPanelBody
-	screen = enterBodyTextInsertMode(t, screen)
-	if got := screen.body.Value(); got != "" {
-		t.Fatalf("body textarea = %q, want empty", got)
-	}
+	screen.focusedPanel = focusedPanelHeaders
+	screen = enterHeaderInsertMode(t, screen)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
 	if got := writer.calls; got != 0 {
 		t.Fatalf("write calls = %d, want 0", got)
 	}
-	if screen.body.Mode() != jsoneditor.NavigateMode {
-		t.Fatalf("body mode = %v, want navigate", screen.body.Mode())
+	if screen.insertMode {
+		t.Fatal("escape did not leave editing mode")
 	}
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEsc})
 	if got := writer.calls; got != 0 {
-		t.Fatalf("write calls = %d, want 0 after leaving body panel", got)
+		t.Fatalf("write calls = %d, want 0 after another escape", got)
 	}
 }
 
@@ -128,7 +124,7 @@ func TestCommandPanelAddCommandCreatesEmptyRequest(t *testing.T) {
 	if got := screen.url.Value(); got != "" {
 		t.Fatalf("url value = %q, want empty", got)
 	}
-	if got := screen.body.Value(); got != "" {
+	if got := screen.requests[0].Body; got != "" {
 		t.Fatalf("body value = %q, want empty", got)
 	}
 	if screen.focusedPanel != focusedPanelURL {

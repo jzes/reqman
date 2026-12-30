@@ -19,14 +19,13 @@ const (
 	SidePanelTmux  EditorMode = "side-panel-tmux"
 	SidePanelHerdr EditorMode = "side-panel-herdr"
 	GUI            EditorMode = "gui"
-	Internal       EditorMode = "internal"
 )
 
 type Config struct {
 	EditorMode EditorMode `yaml:"editor-mode"`
 }
 
-func Default() Config { return Config{EditorMode: Internal} }
+func Default() Config { return Config{EditorMode: InLine} }
 
 // Load creates the default config on first use. The path is deliberately the
 // same on all platforms, including macOS.
@@ -48,7 +47,7 @@ func Load() (Config, error) {
 		if err != nil {
 			return Config{}, err
 		}
-		_, writeErr := file.WriteString("editor-mode: internal\n")
+		_, writeErr := file.WriteString("editor-mode: in-line\n")
 		closeErr := file.Close()
 		return Default(), errors.Join(writeErr, closeErr)
 	}
@@ -70,7 +69,11 @@ func parse(data []byte) (Config, error) {
 		return Config{}, fmt.Errorf("config must contain one YAML document")
 	}
 	switch cfg.EditorMode {
-	case InLine, SidePanelTmux, SidePanelHerdr, GUI, Internal:
+	case "internal":
+		// Keep existing configurations usable after removing the built-in editor.
+		cfg.EditorMode = InLine
+		return cfg, nil
+	case InLine, SidePanelTmux, SidePanelHerdr, GUI:
 		return cfg, nil
 	default:
 		return Config{}, fmt.Errorf("invalid editor-mode %q", cfg.EditorMode)
