@@ -61,7 +61,7 @@ func (scr Screen) View() string {
 	panelStyle := inputStyle.Width(panelContentWidth)
 	methodStyle := styleForPanel(inputStyle.Width(methodContentWidth), scr.focusedPanel == focusedPanelMethod, scr.methodSelectorOpen)
 	headersStyle := styleForPanel(panelStyle, scr.focusedPanel == focusedPanelHeaders, scr.insertMode)
-	bodyStyle := scr.body.Style(panelStyle, scr.focusedPanel == focusedPanelBody)
+	bodyStyle := styleForPanel(panelStyle, scr.focusedPanel == focusedPanelBody, false)
 
 	methodPanel := renderPanelWithTitle(methodStyle, "Method", focusedStyle.Render(focusMarker)+scr.renderMethodSelector())
 	doButton := scr.renderDoButton()
@@ -87,7 +87,7 @@ func (scr Screen) View() string {
 	body := renderPanelWithTitle(
 		bodyStyle.Height(bodyPanelHeight),
 		"Body",
-		scr.body.View(panelContentWidth, bodyPanelHeight, scr.focusedPanel == focusedPanelBody),
+		scr.renderBody(panelContentWidth, bodyPanelHeight),
 	)
 	responseStyle := styleForPanel(panelStyle, scr.focusedPanel == focusedPanelResponse, scr.insertMode)
 	response := renderPanelWithTitle(responseStyle.Height(responsePanelHeight), "Response", scr.renderResponse(panelContentWidth))
@@ -175,10 +175,10 @@ func renderHelpContent(width int, height int) string {
 		"- Method selects the HTTP verb for the active request.",
 		"- URL edits the request target.",
 		"- Headers edits key/value header rows.",
-		"- Body edits the request payload.",
+		"- Body previews the request payload; i opens it in $EDITOR.",
 		"- Response shows status, body, headers, raw data, and request stats.",
-		"Navigation is modal. In normal mode, use h/j/k/l to move between panels, i to enter the current panel editing mode, and : to open commands. In text fields, the first i opens internal navigation and another i starts inserting text.",
-		"In editing mode, Esc returns to field navigation or leaves the panel editing mode. Headers uses Tab and Shift+Tab to switch between key and value. Response uses [ and ] to switch tabs.",
+		"Navigation is modal. In normal mode, use h/j/k/l to move between panels, i to edit, and : to open commands. In URL, the first i opens field navigation and another i starts inserting text. Body editing requires $EDITOR; save and close the editor to import changes, then :w to save the request.",
+		"In editing mode, Esc returns to field navigation or leaves the panel editing mode. Headers uses Tab and Shift+Tab to switch between key and value. Response: i enters tabs (green border); h/l or Shift+Tab/Tab switch tabs; i opens the selected tab in $EDITOR; Esc returns to panel navigation. [ and ] also switch tabs.",
 		"Main commands: :a creates a new request, :w saves, :w name saves as name.curl, :r runs, :wr saves and runs, :wq saves and quits, :q quits, and :? opens this help. Press Esc to close this panel.",
 	}
 
@@ -289,6 +289,18 @@ func themeColor(value string) lipgloss.Color {
 	return lipgloss.Color(value)
 }
 
+func (scr Screen) renderBody(width, height int) string {
+	if scr.selectedRequestIndex < 0 || scr.selectedRequestIndex >= len(scr.requests) {
+		return "(empty)"
+	}
+	body := scr.requests[scr.selectedRequestIndex].Body
+	if body == "" {
+		return "(empty)"
+	}
+	lines := strings.Split(ansi.Hardwrap(body, max(1, width), true), "\n")
+	return strings.Join(lines[:min(len(lines), max(1, height))], "\n")
+}
+
 func (scr Screen) renderResponse(widths ...int) string {
 	if scr.requestInFlight {
 		return "Executing request..."
@@ -311,8 +323,12 @@ func (scr Screen) renderResponse(widths ...int) string {
 		width = widths[0]
 	}
 
+	focusedColor := appTheme.Focused
+	if scr.focusedPanel == focusedPanelResponse && scr.insertMode {
+		focusedColor = appTheme.Insert
+	}
 	return scr.responsePanel.View(scr.response, width, response.ViewOptions{
-		FocusedColor: appTheme.Focused,
+		FocusedColor: focusedColor,
 		DefaultColor: appTheme.DefaultBorder,
 	})
 }

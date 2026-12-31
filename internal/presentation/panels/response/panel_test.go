@@ -14,6 +14,46 @@ import (
 
 var responseTestTheme = theme.Terminal()
 
+func TestEditorContent(t *testing.T) {
+	url, err := request.NewURL("https://example.com/books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := request.Response{
+		URL: url, Status: "200 OK", StatusCode: 200, Duration: time.Second,
+		Headers: request.NewHeadersFrom(map[string][]string{
+			"X-Long": {strings.Repeat("value", 40)},
+			"Accept": {"application/json", "text/plain"},
+		}),
+		Body: strings.Repeat("body ", 80) + "\n\n",
+	}
+	headers := "Accept: application/json, text/plain\nX-Long: " + strings.Repeat("value", 40) + "\n"
+	stats := "Status: 200 OK\nStatus Code: 200\nDuration: 1s"
+	raw := "URL: https://example.com/books\n" + stats + "\nHeaders:\n  Accept: application/json, text/plain\n  X-Long: " + strings.Repeat("value", 40) + "\nBody:\n" + res.Body
+	for _, tc := range []struct {
+		name string
+		tab  Tab
+		res  request.Response
+		want string
+	}{
+		{"body", TabBody, res, res.Body},
+		{"headers", TabHeaders, res, headers},
+		{"stats", TabStats, res, stats},
+		{"raw", TabRaw, res, raw},
+		{"empty body", TabBody, request.Response{}, ""},
+		{"empty headers", TabHeaders, request.Response{}, "(empty)"},
+		{"empty raw", TabRaw, request.Response{}, "URL: \nStatus: \nStatus Code: 0\nDuration: 0s\nHeaders:\n  (empty)\nBody:\n  (empty)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			panel := NewPanel()
+			panel.SelectTab(tc.tab)
+			if got := panel.EditorContent(tc.res); got != tc.want {
+				t.Fatalf("EditorContent() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestTabSelection(t *testing.T) {
 	panel := NewPanel()
 	if panel.SelectedTab() != TabStats {

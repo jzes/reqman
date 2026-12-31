@@ -44,13 +44,6 @@ func enterHeaderInsertMode(t *testing.T, screen Screen) Screen {
 	return screen
 }
 
-func enterBodyTextInsertMode(t *testing.T, screen Screen) Screen {
-	t.Helper()
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	return screen
-}
-
 func enterURLTextInsertMode(t *testing.T, screen Screen) Screen {
 	t.Helper()
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})

@@ -23,7 +23,6 @@ func (scr *Screen) selectNextRequest() {
 		scr.clearResponse()
 		scr.showSelectedRequestURL()
 		scr.showSelectedRequestHeaders()
-		scr.showSelectedRequestBody()
 		scr.showSelectedRequestMethod()
 	}
 }
@@ -35,7 +34,6 @@ func (scr *Screen) selectPreviousRequest() {
 		scr.clearResponse()
 		scr.showSelectedRequestURL()
 		scr.showSelectedRequestHeaders()
-		scr.showSelectedRequestBody()
 		scr.showSelectedRequestMethod()
 	}
 }
@@ -65,14 +63,12 @@ func (scr *Screen) createRequest() {
 	scr.ensureSelectedRequestVisible()
 	scr.showSelectedRequestURL()
 	scr.showSelectedRequestHeaders()
-	scr.showSelectedRequestBody()
 	scr.showSelectedRequestMethod()
 	scr.clearResponse()
 	scr.focusedPanel = focusedPanelURL
 	scr.insertMode = true
 	scr.url.EnterInsertMode()
 	scr.methodSelectorOpen = false
-	scr.body.Blur()
 }
 
 func (scr *Screen) createNamedRequest(name string) {
@@ -98,14 +94,12 @@ func (scr *Screen) createNamedRequest(name string) {
 	scr.ensureSelectedRequestVisible()
 	scr.showSelectedRequestURL()
 	scr.showSelectedRequestHeaders()
-	scr.showSelectedRequestBody()
 	scr.showSelectedRequestMethod()
 	scr.clearResponse()
 	scr.focusedPanel = focusedPanelURL
 	scr.insertMode = true
 	scr.url.EnterInsertMode()
 	scr.methodSelectorOpen = false
-	scr.body.Blur()
 }
 
 func (scr *Screen) clearResponse() {
@@ -133,15 +127,6 @@ func (scr *Screen) showSelectedRequestHeaders() {
 	scr.headersEditor.SetRows(headersFromDomain(scr.requests[scr.selectedRequestIndex].Headers))
 }
 
-func (scr *Screen) showSelectedRequestBody() {
-	if !scr.loadSelectedRequest() {
-		scr.body.SetValue("")
-		return
-	}
-
-	scr.body.SetValue(scr.requests[scr.selectedRequestIndex].Body)
-}
-
 func (scr *Screen) showSelectedRequestMethod() {
 	if !scr.loadSelectedRequest() {
 		scr.methodList.Select(0)
@@ -163,14 +148,6 @@ func (scr *Screen) setSelectedRequestMethod(method request.Method) {
 	}
 
 	scr.requests[scr.selectedRequestIndex].Method = method
-}
-
-func (scr *Screen) syncBodyToSelectedRequest() {
-	if !scr.loadSelectedRequest() {
-		return
-	}
-
-	scr.requests[scr.selectedRequestIndex].Body = scr.body.Value()
 }
 
 func (scr *Screen) syncURLToSelectedRequest() {

@@ -73,7 +73,7 @@ func TestHeadersEditorDeletesSelectedRow(t *testing.T) {
 	})}})
 	screen.focusedPanel = focusedPanelHeaders
 
-	screen = enterBodyTextInsertMode(t, screen)
+	screen = enterHeaderInsertMode(t, screen)
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyDelete})
 
 	if got := screen.requests[0].Headers.Values("Accept"); len(got) != 0 {

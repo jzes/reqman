@@ -1,4 +1,4 @@
-// Package bodyeditor manages temporary JSON files and external editor processes.
+// Package bodyeditor manages temporary body buffers and external editor processes.
 package bodyeditor
 
 import (
@@ -28,9 +28,26 @@ type Session struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	Body           string
+	discardChanges bool
 }
 
 func New(ctx context.Context, mode config.EditorMode, editor, name, body string) (*Session, error) {
+	extension := ".txt"
+	if json.Valid([]byte(body)) {
+		extension = ".json"
+	}
+	return newSession(ctx, mode, editor, name, body, extension, false)
+}
+
+// NewBuffer opens a disposable text buffer without reading or validating edits.
+func NewBuffer(ctx context.Context, mode config.EditorMode, editor, name, body string) (*Session, error) {
+	return newSession(ctx, mode, editor, name, body, ".txt", true)
+}
+
+func newSession(ctx context.Context, mode config.EditorMode, editor, name, body, extension string, discardChanges bool) (*Session, error) {
+	if strings.TrimSpace(editor) == "" {
+		return nil, errors.New("EDITOR is empty; set EDITOR to an executable and optional arguments")
+	}
 	// Match request command parsing: support quoted arguments, never execute
 	// shell substitutions from EDITOR.
 	args, err := shell.Fields(editor, func(string) string { return "" })
@@ -51,12 +68,12 @@ func New(ctx context.Context, mode config.EditorMode, editor, name, body string)
 	if name == "" || name == "." {
 		name = "request"
 	}
-	path := filepath.Join(dir, name+".json")
+	path := filepath.Join(dir, name+extension)
 	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
 	}
-	return &Session{ctx: ctx, mode: mode, dir: dir, Path: path, args: append(args, path)}, nil
+	return &Session{ctx: ctx, mode: mode, dir: dir, Path: path, args: append(args, path), discardChanges: discardChanges}, nil
 }
 
 func (s *Session) SetStdin(r io.Reader)  { s.stdin = r }
@@ -76,12 +93,12 @@ func (s *Session) Run() error {
 	if err != nil {
 		return fmt.Errorf("external editor: %w", err)
 	}
+	if s.discardChanges {
+		return nil
+	}
 	data, err := os.ReadFile(s.Path)
 	if err != nil {
 		return fmt.Errorf("read edited body: %w", err)
-	}
-	if strings.TrimSpace(string(data)) != "" && !json.Valid(data) {
-		return errors.New("edited body is not valid JSON; previous body preserved")
 	}
 	s.Body = string(data)
 	return nil
