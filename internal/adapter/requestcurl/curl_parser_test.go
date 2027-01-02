@@ -7,22 +7,12 @@ import (
 	"github.com/jzes/reqman/internal/domain/request"
 )
 
-func parseCurlRequest(name, path string, content []byte) (request.Request, error) {
-	return Parse(name, path, content)
-}
-
 func TestParseCurlRequestWithLocationAndURL(t *testing.T) {
-	parsed, err := parseCurlRequest("req1.curl", "req1.curl", []byte("curl --location 'localhost:3000/books'"))
+	parsed, err := Parse([]byte("curl --location 'localhost:3000/books'"))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
 
-	if parsed.Name != "req1.curl" {
-		t.Fatalf("Name = %q, want %q", parsed.Name, "req1.curl")
-	}
-	if parsed.Path != "req1.curl" {
-		t.Fatalf("Path = %q, want %q", parsed.Path, "req1.curl")
-	}
 	if parsed.URL.String() != "localhost:3000/books" {
 		t.Fatalf("URL = %q, want %q", parsed.URL.String(), "localhost:3000/books")
 	}
@@ -38,7 +28,7 @@ func TestParseCurlRequestWithLocationAndURL(t *testing.T) {
 }
 
 func TestParseCurlRequestWithMethodHeaderAndJSONBody(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -X POST -H 'Content-Type: application/json' -d '{"name":"x"}' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -X POST -H 'Content-Type: application/json' -d '{"name":"x"}' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -56,7 +46,7 @@ func TestParseCurlRequestWithMethodHeaderAndJSONBody(t *testing.T) {
 }
 
 func TestParseCurlRequestInfersPostWhenJSONBodyExists(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -d '{"name":"x"}' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -d '{"name":"x"}' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -67,7 +57,7 @@ func TestParseCurlRequestInfersPostWhenJSONBodyExists(t *testing.T) {
 }
 
 func TestParseCurlRequestWithJSONFlagAddsContentType(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl --json '{"name":"x"}' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl --json '{"name":"x"}' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -82,21 +72,21 @@ func TestParseCurlRequestWithJSONFlagAddsContentType(t *testing.T) {
 }
 
 func TestParseCurlRequestRejectsNonJSONBody(t *testing.T) {
-	_, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -d 'name=x' http://localhost/books`))
+	_, err := Parse([]byte(`curl -d 'name=x' http://localhost/books`))
 	if err == nil {
 		t.Fatal("parseCurlRequest() error = nil, want error")
 	}
 }
 
 func TestParseCurlRequestRejectsMultipleBodies(t *testing.T) {
-	_, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -d '{"a":1}' -d '{"b":2}' http://localhost/books`))
+	_, err := Parse([]byte(`curl -d '{"a":1}' -d '{"b":2}' http://localhost/books`))
 	if err == nil {
 		t.Fatal("parseCurlRequest() error = nil, want error")
 	}
 }
 
 func TestParseCurlRequestSupportsCompactAndEqualFlags(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -XPOST --header='X-Test: yes' --json='{"name":"x"}' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -XPOST --header='X-Test: yes' --json='{"name":"x"}' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -109,7 +99,7 @@ func TestParseCurlRequestSupportsCompactAndEqualFlags(t *testing.T) {
 }
 
 func TestParseCurlRequestPreservesRepeatedHeaders(t *testing.T) {
-	parsed, err := parseCurlRequest("req.curl", "req.curl", []byte(`curl -H 'Accept: application/json' -H 'Accept: text/plain' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -H 'Accept: application/json' -H 'Accept: text/plain' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -118,7 +108,7 @@ func TestParseCurlRequestPreservesRepeatedHeaders(t *testing.T) {
 }
 
 func TestParseCurlRequestSkipsUnknownFlagWithValue(t *testing.T) {
-	parsed, err := parseCurlRequest("req.curl", "req.curl", []byte(`curl --connect-timeout 10 http://localhost/books`))
+	parsed, err := Parse([]byte(`curl --connect-timeout 10 http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -129,7 +119,7 @@ func TestParseCurlRequestSkipsUnknownFlagWithValue(t *testing.T) {
 }
 
 func TestParseCurlRequestSkipsUnknownShortBooleanFlag(t *testing.T) {
-	parsed, err := parseCurlRequest("req.curl", "req.curl", []byte(`curl -s http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -s http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -140,7 +130,7 @@ func TestParseCurlRequestSkipsUnknownShortBooleanFlag(t *testing.T) {
 }
 
 func TestParseCurlRequestSupportsSavedJSONBodyWithEscapedNewlines(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -d "{\"name\":\"x\",\n\"active\":true}" http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -d "{\"name\":\"x\",\n\"active\":true}" http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -152,7 +142,7 @@ func TestParseCurlRequestSupportsSavedJSONBodyWithEscapedNewlines(t *testing.T) 
 }
 
 func TestParseCurlRequestPreservesEscapedNewlinesInsideJSONString(t *testing.T) {
-	parsed, err := parseCurlRequest("create.curl", "create.curl", []byte(`curl -d '{"message":"line 1\nline 2"}' http://localhost/books`))
+	parsed, err := Parse([]byte(`curl -d '{"message":"line 1\nline 2"}' http://localhost/books`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -164,7 +154,7 @@ func TestParseCurlRequestPreservesEscapedNewlinesInsideJSONString(t *testing.T) 
 }
 
 func TestParseCurlRequestAllowsEmptyURL(t *testing.T) {
-	parsed, err := parseCurlRequest("req.curl", "req.curl", []byte(`curl -H 'Accept: application/json'`))
+	parsed, err := Parse([]byte(`curl -H 'Accept: application/json'`))
 	if err != nil {
 		t.Fatalf("parseCurlRequest() error = %v", err)
 	}
@@ -182,7 +172,7 @@ func assertHeaderValues(t *testing.T, headers request.Headers, name string, want
 }
 
 func TestParseCurlRequestRequiresCurlCommand(t *testing.T) {
-	_, err := parseCurlRequest("req.curl", "req.curl", []byte(`wget http://localhost/books`))
+	_, err := Parse([]byte(`wget http://localhost/books`))
 	if err == nil {
 		t.Fatal("parseCurlRequest() error = nil, want error")
 	}

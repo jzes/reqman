@@ -290,10 +290,10 @@ func themeColor(value string) lipgloss.Color {
 }
 
 func (scr Screen) renderBody(width, height int) string {
-	if scr.selectedRequestIndex < 0 || scr.selectedRequestIndex >= len(scr.requests) {
+	if scr.selectedRequestIndex < 0 || scr.selectedRequestIndex >= len(scr.documents) {
 		return "(empty)"
 	}
-	body := scr.requests[scr.selectedRequestIndex].Body
+	body := scr.documents[scr.selectedRequestIndex].Request.Body
 	if body == "" {
 		return "(empty)"
 	}
@@ -363,7 +363,7 @@ func (scr Screen) renderMethodSelector() string {
 
 	method := request.MethodGet
 	if scr.loadedRequests[scr.selectedRequestIndex] {
-		method = scr.requests[scr.selectedRequestIndex].Method
+		method = scr.documents[scr.selectedRequestIndex].Request.Method
 	}
 
 	selector := fmt.Sprintf("[%s]", method)

@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/jzes/reqman/internal/app/apperror"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 	presentationRequest "github.com/jzes/reqman/internal/presentation/request"
 )
@@ -50,15 +51,17 @@ func normalizedRequestName(name string) string {
 }
 
 func (scr *Screen) createRequest() {
-	newRequest := request.Request{
-		Name:    newRequestName,
-		Method:  request.MethodGet,
-		Headers: request.NewHeaders(),
+	newDocument := document.Document{
+		Name: newRequestName,
+		Request: request.Request{
+			Method:  request.MethodGet,
+			Headers: request.NewHeaders(),
+		},
 	}
 
-	scr.requestPaths = append(scr.requestPaths, newRequest.Name)
-	scr.requests = append(scr.requests, newRequest)
-	scr.loadedRequests[len(scr.requests)-1] = true
+	scr.requestPaths = append(scr.requestPaths, newDocument.Name)
+	scr.documents = append(scr.documents, newDocument)
+	scr.loadedRequests[len(scr.documents)-1] = true
 	scr.selectedRequestIndex = len(scr.requestPaths) - 1
 	scr.ensureSelectedRequestVisible()
 	scr.showSelectedRequestURL()
@@ -77,19 +80,21 @@ func (scr *Screen) createNamedRequest(name string) {
 		return
 	}
 
-	newRequest := request.Request{
-		Name:    name,
-		Method:  request.MethodGet,
-		Headers: request.NewHeaders(),
+	newDocument := document.Document{
+		Name: name,
+		Request: request.Request{
+			Method:  request.MethodGet,
+			Headers: request.NewHeaders(),
+		},
 	}
-	if err := scr.requestWriter.WriteToFile(newRequest); err != nil {
+	if err := scr.requestWriter.WriteToFile(newDocument); err != nil {
 		scr.showResponseError(fmt.Sprintf("Failed to create request: %v", err))
 		return
 	}
 
-	scr.requestPaths = append(scr.requestPaths, newRequest.Name)
-	scr.requests = append(scr.requests, newRequest)
-	scr.loadedRequests[len(scr.requests)-1] = true
+	scr.requestPaths = append(scr.requestPaths, newDocument.Name)
+	scr.documents = append(scr.documents, newDocument)
+	scr.loadedRequests[len(scr.documents)-1] = true
 	scr.selectedRequestIndex = len(scr.requestPaths) - 1
 	scr.ensureSelectedRequestVisible()
 	scr.showSelectedRequestURL()
@@ -115,7 +120,7 @@ func (scr *Screen) showSelectedRequestURL() {
 		return
 	}
 
-	scr.url.SetValue(scr.requests[scr.selectedRequestIndex].URL.String())
+	scr.url.SetValue(scr.documents[scr.selectedRequestIndex].Request.URL.String())
 }
 
 func (scr *Screen) showSelectedRequestHeaders() {
@@ -124,7 +129,7 @@ func (scr *Screen) showSelectedRequestHeaders() {
 		return
 	}
 
-	scr.headersEditor.SetRows(headersFromDomain(scr.requests[scr.selectedRequestIndex].Headers))
+	scr.headersEditor.SetRows(headersFromDomain(scr.documents[scr.selectedRequestIndex].Request.Headers))
 }
 
 func (scr *Screen) showSelectedRequestMethod() {
@@ -133,7 +138,7 @@ func (scr *Screen) showSelectedRequestMethod() {
 		return
 	}
 
-	selectedMethod := scr.requests[scr.selectedRequestIndex].Method
+	selectedMethod := scr.documents[scr.selectedRequestIndex].Request.Method
 	for i, method := range httpMethodItems() {
 		if request.Method(method.(methodItem)) == selectedMethod {
 			scr.methodList.Select(i)
@@ -147,7 +152,7 @@ func (scr *Screen) setSelectedRequestMethod(method request.Method) {
 		return
 	}
 
-	scr.requests[scr.selectedRequestIndex].Method = method
+	scr.documents[scr.selectedRequestIndex].Request.Method = method
 }
 
 func (scr *Screen) syncURLToSelectedRequest() {
@@ -160,7 +165,7 @@ func (scr *Screen) syncURLToSelectedRequest() {
 		scr.showResponseError(fmt.Sprintf("Invalid URL: %v", err))
 		return
 	}
-	scr.requests[scr.selectedRequestIndex].URL = url
+	scr.documents[scr.selectedRequestIndex].Request.URL = url
 	scr.responseError = ""
 }
 
@@ -169,18 +174,18 @@ func (scr *Screen) writeSelectedRequest(name string) bool {
 		return false
 	}
 
-	requestToWrite := scr.requests[scr.selectedRequestIndex]
+	documentToWrite := scr.documents[scr.selectedRequestIndex]
 	if name = normalizedRequestName(name); name != "" {
-		requestToWrite.Name = name
-		requestToWrite.Path = ""
+		documentToWrite.Name = name
+		documentToWrite.Path = ""
 	}
 
-	if err := scr.requestWriter.WriteToFile(requestToWrite); err != nil {
+	if err := scr.requestWriter.WriteToFile(documentToWrite); err != nil {
 		scr.showResponseError(fmt.Sprintf("Failed to save request: %v", err))
 		return false
 	}
-	scr.requests[scr.selectedRequestIndex] = requestToWrite
-	scr.requestPaths[scr.selectedRequestIndex] = requestToWrite.Name
+	scr.documents[scr.selectedRequestIndex] = documentToWrite
+	scr.requestPaths[scr.selectedRequestIndex] = documentToWrite.Name
 	scr.responseError = ""
 	return true
 }
@@ -196,7 +201,7 @@ func (scr *Screen) startRequest() tea.Cmd {
 	scr.inFlightRequestID = scr.nextRequestID
 	scr.requestInFlight = true
 
-	requestToDo := scr.requests[scr.selectedRequestIndex]
+	requestToDo := scr.documents[scr.selectedRequestIndex].Request
 	requestID := scr.inFlightRequestID
 	return func() tea.Msg {
 		response, err := scr.requestDoer.Do(ctx, requestToDo)
@@ -235,7 +240,7 @@ func (scr *Screen) syncHeadersToSelectedRequest() {
 		}
 		_ = headers.Add(row.Key, row.Value)
 	}
-	scr.requests[scr.selectedRequestIndex].Headers = headers
+	scr.documents[scr.selectedRequestIndex].Request.Headers = headers
 }
 
 func (scr *Screen) loadSelectedRequest() bool {
@@ -248,11 +253,13 @@ func (scr *Screen) loadSelectedRequest() bool {
 
 	path := scr.requestPaths[scr.selectedRequestIndex]
 	if scr.requestLoader == nil {
-		scr.requests[scr.selectedRequestIndex] = request.Request{
-			Name:    filepath.Base(path),
-			Path:    path,
-			Method:  request.MethodGet,
-			Headers: request.NewHeaders(),
+		scr.documents[scr.selectedRequestIndex] = document.Document{
+			Name: filepath.Base(path),
+			Path: path,
+			Request: request.Request{
+				Method:  request.MethodGet,
+				Headers: request.NewHeaders(),
+			},
 		}
 		scr.loadedRequests[scr.selectedRequestIndex] = true
 		return true
@@ -264,7 +271,7 @@ func (scr *Screen) loadSelectedRequest() bool {
 		return false
 	}
 
-	scr.requests[scr.selectedRequestIndex] = loaded
+	scr.documents[scr.selectedRequestIndex] = loaded
 	scr.loadedRequests[scr.selectedRequestIndex] = true
 	scr.responseError = ""
 	return true

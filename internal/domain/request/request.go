@@ -2,9 +2,8 @@ package request
 
 import "time"
 
+// Request describes an HTTP call, independently of its storage or presentation.
 type Request struct {
-	Name    string
-	Path    string
 	URL     URL
 	Method  Method
 	Headers Headers

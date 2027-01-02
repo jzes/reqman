@@ -3,7 +3,7 @@ package requestfile
 import (
 	"path/filepath"
 
-	"github.com/jzes/reqman/internal/domain/request"
+	"github.com/jzes/reqman/internal/domain/document"
 )
 
 const defaultDir = "."
@@ -20,9 +20,9 @@ func NewFileWriter(fileSource FileSource, dir string) FileWriter {
 	return FileWriter{fileSource: fileSource, dir: dir}
 }
 
-func (w FileWriter) WriteToFile(req request.Request) error {
-	if req.Path == "" && req.Name != "" {
-		req.Path = filepath.Join(w.dir, req.Name)
+func (w FileWriter) WriteToFile(doc document.Document) error {
+	if doc.Path == "" && doc.Name != "" {
+		doc.Path = filepath.Join(w.dir, doc.Name)
 	}
-	return w.fileSource.Write(req)
+	return w.fileSource.Write(doc)
 }
