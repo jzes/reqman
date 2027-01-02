@@ -26,10 +26,9 @@ func (scr Screen) startBodyEdit() (tea.Model, tea.Cmd) {
 	session, err := bodyeditor.New(ctx, scr.config.EditorMode, os.Getenv("EDITOR"), doc.Path, doc.Request.Body)
 	if err != nil {
 		cancel()
-		scr.responseError = fmt.Sprintf("Failed to open body editor: %v", err)
+		scr.showOperationError(fmt.Sprintf("Failed to open body editor: %v", err))
 		return scr, nil
 	}
-	scr.responseError = ""
 	scr.editorCancel = cancel
 	index := scr.selectedRequestIndex
 	finish := func(err error) tea.Msg {
@@ -44,13 +43,14 @@ func (scr Screen) startBodyEdit() (tea.Model, tea.Cmd) {
 func (scr Screen) finishBodyEdit(msg bodyEditedMsg) (tea.Model, tea.Cmd) {
 	scr.cancelBodyEdit()
 	if msg.err != nil {
-		scr.responseError = fmt.Sprintf("Failed to edit body: %v", msg.err)
+		scr.showOperationError(fmt.Sprintf("Failed to edit body: %v", msg.err))
 		return scr, nil
 	}
 	if msg.index < 0 || msg.index >= len(scr.documents) {
 		return scr, nil
 	}
 	scr.documents[msg.index].Request.Body = msg.body
+	scr.operationError = ""
 	return scr, nil
 }
 

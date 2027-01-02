@@ -25,10 +25,9 @@ func (scr Screen) startResponseEdit() (tea.Model, tea.Cmd) {
 	session, err := bodyeditor.NewBuffer(ctx, mode, os.Getenv("EDITOR"), "response", content)
 	if err != nil {
 		cancel()
-		scr.responseError = fmt.Sprintf("Failed to open response editor: %v", err)
+		scr.showOperationError(fmt.Sprintf("Failed to open response editor: %v", err))
 		return scr, nil
 	}
-	scr.responseError = ""
 	scr.editorCancel = cancel
 	finish := func(err error) tea.Msg {
 		return responseEditorClosedMsg{err: err}
@@ -42,7 +41,9 @@ func (scr Screen) startResponseEdit() (tea.Model, tea.Cmd) {
 func (scr Screen) finishResponseEdit(msg responseEditorClosedMsg) (tea.Model, tea.Cmd) {
 	scr.cancelBodyEdit()
 	if msg.err != nil {
-		scr.responseError = fmt.Sprintf("Failed to open response editor: %v", msg.err)
+		scr.showOperationError(fmt.Sprintf("Failed to open response editor: %v", msg.err))
+	} else {
+		scr.operationError = ""
 	}
 	return scr, nil
 }

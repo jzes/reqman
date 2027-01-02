@@ -151,6 +151,12 @@ The buffer accepts any text, and edits are discarded when the editor closes:
 neither the request nor the response is changed. Temporary files are removed.
 An empty `$EDITOR` or an editor failure displays an error without quitting.
 
+Errors while saving, creating, loading, or editing requests are shown above the
+response tabs without discarding the last HTTP result or changing the selected
+tab. The message clears after a successful operation or a new request result.
+Switching requests still clears the response; HTTP failures, cancellation, and
+fatal errors retain their existing behavior.
+
 ## TUI Controls
 
 Normal mode:

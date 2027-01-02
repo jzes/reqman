@@ -302,6 +302,18 @@ func (scr Screen) renderBody(width, height int) string {
 }
 
 func (scr Screen) renderResponse(widths ...int) string {
+	content := scr.renderResponseContent(widths...)
+	if scr.operationError == "" || scr.fatalError {
+		return content
+	}
+	message := "Error:\n" + scr.operationError
+	if !scr.hasResponse && !scr.requestInFlight && scr.responseError == "" {
+		return message
+	}
+	return message + "\n\n" + content
+}
+
+func (scr Screen) renderResponseContent(widths ...int) string {
 	if scr.requestInFlight {
 		return "Executing request..."
 	}
