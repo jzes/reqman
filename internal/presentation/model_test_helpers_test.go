@@ -13,15 +13,37 @@ import (
 )
 
 type fakeWriter struct {
-	document document.Document
-	calls    int
-	err      error
+	document     document.Document
+	name         string
+	result       *document.Document
+	calls        int
+	writeCalls   int
+	newFileCalls int
+	err          error
 }
 
-func (w *fakeWriter) WriteToFile(doc document.Document) error {
+func (w *fakeWriter) WriteToFile(doc document.Document) (document.Document, error) {
+	w.name = ""
+	w.writeCalls++
+	return w.write(doc)
+}
+
+func (w *fakeWriter) WriteToNewFile(doc document.Document, newFileName string) (document.Document, error) {
+	w.name = newFileName
+	w.newFileCalls++
+	return w.write(doc)
+}
+
+func (w *fakeWriter) write(doc document.Document) (document.Document, error) {
 	w.document = doc
 	w.calls++
-	return w.err
+	if w.err != nil {
+		return document.Document{}, w.err
+	}
+	if w.result != nil {
+		return *w.result, nil
+	}
+	return doc, nil
 }
 
 type fakeDoer struct {
@@ -61,9 +83,6 @@ func newScreenWithDeps(documents []document.Document, writer *fakeWriter, doer *
 	documentsByPath := make(map[string]document.Document, len(documents))
 	for i, doc := range documents {
 		path := doc.Path
-		if path == "" {
-			path = doc.Name
-		}
 		if path == "" {
 			path = fmt.Sprintf("req-%d.curl", i)
 		}

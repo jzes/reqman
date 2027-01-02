@@ -222,8 +222,14 @@ curl -X GET localhost:8080/health
 
 The HTTP model (`internal/domain/request.Request`) contains only method, URL,
 headers, and body. A document (`internal/domain/document.Document`) associates
-that request with its file name and path. File adapters load and save documents;
+that request with its file path; the name is derived with `filepath.Base`.
+An empty path denotes an unsaved document. File adapters load and save documents;
 parsers, formatters, and the HTTP client work only with request content.
+The file writer owns file-name normalization and destination selection. Saving
+returns the document's effective path; the TUI updates its metadata only
+after a successful write and retains that path for subsequent saves and reloads.
+`WriteToFile(doc)` requires and preserves the document's existing path;
+`WriteToNewFile(doc, newFileName)` selects a name in the configured directory.
 
 Run all tests:
 
