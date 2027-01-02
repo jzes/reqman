@@ -74,7 +74,7 @@ func (scr *Screen) createNamedRequest(name string) {
 	}
 	saved, err := scr.requestWriter.WriteToNewFile(newDocument, name)
 	if err != nil {
-		scr.showResponseError(fmt.Sprintf("Failed to create request: %v", err))
+		scr.showOperationError(fmt.Sprintf("Failed to create request: %v", err))
 		return
 	}
 
@@ -96,6 +96,7 @@ func (scr *Screen) createNamedRequest(name string) {
 func (scr *Screen) clearResponse() {
 	scr.hasResponse = false
 	scr.responseError = ""
+	scr.operationError = ""
 	scr.fatalError = false
 	scr.response = request.Response{}
 }
@@ -148,11 +149,11 @@ func (scr *Screen) syncURLToSelectedRequest() {
 
 	url, err := request.NewURL(scr.url.Value())
 	if err != nil {
-		scr.showResponseError(fmt.Sprintf("Invalid URL: %v", err))
+		scr.showOperationError(fmt.Sprintf("Invalid URL: %v", err))
 		return
 	}
 	scr.documents[scr.selectedRequestIndex].Request.URL = url
-	scr.responseError = ""
+	scr.operationError = ""
 }
 
 func (scr *Screen) writeSelectedRequest(name string) bool {
@@ -169,12 +170,12 @@ func (scr *Screen) writeSelectedRequest(name string) bool {
 		saved, err = scr.requestWriter.WriteToNewFile(doc, name)
 	}
 	if err != nil {
-		scr.showResponseError(fmt.Sprintf("Failed to save request: %v", err))
+		scr.showOperationError(fmt.Sprintf("Failed to save request: %v", err))
 		return false
 	}
 	scr.documents[scr.selectedRequestIndex] = saved
 	scr.requestPaths[scr.selectedRequestIndex] = saved.Path
-	scr.responseError = ""
+	scr.operationError = ""
 	return true
 }
 
@@ -205,15 +206,13 @@ func (scr *Screen) cancelRequest() {
 	scr.requestInFlight = false
 	scr.inFlightRequestID = 0
 	scr.responseError = "Request canceled"
+	scr.operationError = ""
 	scr.hasResponse = false
 	scr.response = request.Response{}
 }
 
-func (scr *Screen) showResponseError(message string) {
-	scr.responseError = message
-	scr.fatalError = false
-	scr.hasResponse = false
-	scr.response = request.Response{}
+func (scr *Screen) showOperationError(message string) {
+	scr.operationError = message
 }
 
 func (scr *Screen) syncHeadersToSelectedRequest() {
@@ -254,13 +253,13 @@ func (scr *Screen) loadSelectedRequest() bool {
 
 	loaded, err := scr.requestLoader.Load(path)
 	if err != nil {
-		scr.responseError = err.Error()
+		scr.showOperationError(err.Error())
 		return false
 	}
 
 	scr.documents[scr.selectedRequestIndex] = loaded
 	scr.loadedRequests[scr.selectedRequestIndex] = true
-	scr.responseError = ""
+	scr.operationError = ""
 	return true
 }
 

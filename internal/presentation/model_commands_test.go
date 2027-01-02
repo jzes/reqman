@@ -164,6 +164,8 @@ func TestCommandPanelWriteCommandShowsSaveError(t *testing.T) {
 
 	writer := &fakeWriter{err: errors.New("disk full")}
 	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
+	screen.hasResponse = true
+	screen.response = request.Response{Status: "200 OK", StatusCode: 200, Body: "previous response"}
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
@@ -177,8 +179,11 @@ func TestCommandPanelWriteCommandShowsSaveError(t *testing.T) {
 	if got := screen.renderResponse(); !strings.Contains(got, "Failed to save request: disk full") {
 		t.Fatalf("response view = %q, want save error", got)
 	}
-	if screen.hasResponse {
-		t.Fatal("hasResponse is true, want false")
+	if !screen.hasResponse || screen.response.Body != "previous response" || screen.responseError != "" {
+		t.Fatal("save error changed the existing HTTP response")
+	}
+	if got := screen.renderResponse(); !strings.Contains(got, "Status: 200 OK") {
+		t.Fatalf("save error hid the HTTP response: %q", got)
 	}
 }
 

@@ -81,7 +81,7 @@ printf '%s' "$EDITED_BODY" > "$2"
 		t.Fatal("no editor command")
 	}
 	scr, _ = updateScreen(t, scr, cmd())
-	if scr.responseError != "" || scr.documents[0].Request.Body != edited || scr.renderBody(80, 10) != edited || writer.calls != 0 || scr.insertMode {
+	if scr.operationError != "" || scr.documents[0].Request.Body != edited || scr.renderBody(80, 10) != edited || writer.calls != 0 || scr.insertMode {
 		t.Fatal("body edits were not imported as text without saving")
 	}
 	path, err := os.ReadFile(bufferPath)
@@ -108,7 +108,7 @@ func TestMissingEditorDoesNotPreventRequestManagement(t *testing.T) {
 	scr.response = request.Response{StatusCode: 201, Body: "previous result"}
 	scr.focusedPanel = focusedPanelBody
 	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if cmd != nil || scr.fatalError || scr.insertMode || !strings.Contains(scr.responseError, "EDITOR is empty") {
+	if cmd != nil || scr.fatalError || scr.insertMode || !strings.Contains(scr.operationError, "EDITOR is empty") {
 		t.Fatal("missing editor did not produce a non-fatal error")
 	}
 	if !scr.hasResponse || scr.response.Body != "previous result" || scr.documents[0].Request.Body != "payload" {

@@ -102,7 +102,7 @@ func TestBodyExternalEditorKeyAndCompletion(t *testing.T) {
 func TestBodyExternalEditorErrorPreservesBody(t *testing.T) {
 	scr := newScreen([]document.Document{{Request: request.Request{Body: `{}`}}})
 	scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, err: errors.New("editor failed")})
-	if scr.documents[0].Request.Body != `{}` || scr.renderBody(80, 10) != `{}` || scr.responseError == "" {
+	if scr.documents[0].Request.Body != `{}` || scr.renderBody(80, 10) != `{}` || scr.operationError == "" {
 		t.Fatal("editor failure not handled")
 	}
 	scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, body: `{"saved":true}`})
@@ -117,7 +117,7 @@ func TestBodyExternalEditorMissingEditorAndEmptyList(t *testing.T) {
 	scr.config.EditorMode = config.GUI
 	scr.focusedPanel = focusedPanelBody
 	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if cmd != nil || scr.responseError == "" || scr.insertMode {
+	if cmd != nil || scr.operationError == "" || scr.insertMode {
 		t.Fatal("missing EDITOR not handled")
 	}
 	scr = newScreen(nil)
@@ -178,7 +178,7 @@ func TestResponseExternalEditorKeyAndCompletion(t *testing.T) {
 			} else {
 				scr, _ = updateScreen(t, scr, responseEditorClosedMsg{})
 			}
-			if scr.editorCancel != nil || scr.responseError != "" || !scr.insertMode || scr.focusedPanel != focusedPanelResponse {
+			if scr.editorCancel != nil || scr.operationError != "" || !scr.insertMode || scr.focusedPanel != focusedPanelResponse {
 				t.Fatal("response editor did not return to tab navigation")
 			}
 			if !scr.hasResponse || scr.response.Body != "plain text response" || scr.documents[0].Request.Body != "request body" {
@@ -215,7 +215,7 @@ printf 'discard me' > "$2"
 		t.Fatal("no editor command")
 	}
 	scr, _ = updateScreen(t, scr, cmd())
-	if scr.responseError != "" || scr.editorCancel != nil || scr.response.Body != "response text\n" || scr.response.StatusCode != 200 || scr.documents[0].Request.Body != "request text" {
+	if scr.operationError != "" || scr.editorCancel != nil || scr.response.Body != "response text\n" || scr.response.StatusCode != 200 || scr.documents[0].Request.Body != "request text" {
 		t.Fatal("response buffer was not discarded cleanly")
 	}
 	path, err := os.ReadFile(log)
@@ -281,7 +281,7 @@ func TestResponseEditorUsesSelectedTab(t *testing.T) {
 			if string(got) != tc.want {
 				t.Fatalf("editor buffer = %q, want %q", got, tc.want)
 			}
-			if scr.responseError != "" || scr.editorCancel != nil || !scr.insertMode || scr.responsePanel.SelectedTab() != tc.tab {
+			if scr.operationError != "" || scr.editorCancel != nil || !scr.insertMode || scr.responsePanel.SelectedTab() != tc.tab {
 				t.Fatal("editor did not return to selected tab")
 			}
 			if !scr.hasResponse || scr.response.Body != "response body\n" || scr.response.Headers.Values("X-Test")[0] != "one" || scr.documents[0].Request.Body != "request body" {
@@ -306,11 +306,11 @@ func TestResponseEditorErrorIsNonFatalAndPreservesResponse(t *testing.T) {
 			if cmd != nil {
 				scr, _ = updateScreen(t, scr, cmd())
 			}
-			if scr.responseError == "" || scr.fatalError || scr.editorCancel != nil || !scr.insertMode {
+			if scr.operationError == "" || scr.fatalError || scr.editorCancel != nil || !scr.insertMode {
 				t.Fatal("editor error not handled")
 			}
-			if strings.TrimSpace(editor) == "" && !strings.Contains(scr.responseError, "EDITOR is empty") {
-				t.Fatalf("missing EDITOR diagnostic: %s", scr.responseError)
+			if strings.TrimSpace(editor) == "" && !strings.Contains(scr.operationError, "EDITOR is empty") {
+				t.Fatalf("missing EDITOR diagnostic: %s", scr.operationError)
 			}
 			if !scr.hasResponse || scr.response.Body != "response" || scr.documents[0].Request.Body != "request" {
 				t.Fatal("editor failure lost existing content")

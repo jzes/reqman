@@ -43,17 +43,17 @@ func TestSavingRetainsEffectiveFilePath(t *testing.T) {
 				wantPath = filepath.Join(dir, "created.curl")
 			case "save-as":
 				if !scr.writeSelectedRequest("copy") {
-					t.Fatal(scr.responseError)
+					t.Fatal(scr.operationError)
 				}
 				wantPath = filepath.Join(dir, "copy.curl")
 			}
 			if len(scr.documents) != 1 {
-				t.Fatalf("documents = %d, want 1; error: %s", len(scr.documents), scr.responseError)
+				t.Fatalf("documents = %d, want 1; error: %s", len(scr.documents), scr.operationError)
 			}
 			for range 2 {
 				scr.documents[0].Request.Body = `{"edited":true}`
 				if !scr.writeSelectedRequest("") {
-					t.Fatal(scr.responseError)
+					t.Fatal(scr.operationError)
 				}
 				if scr.documents[0].Path != wantPath || scr.requestPaths[0] != wantPath {
 					t.Fatalf("saved document lost its destination: %+v, paths: %v", scr.documents[0], scr.requestPaths)
@@ -63,7 +63,7 @@ func TestSavingRetainsEffectiveFilePath(t *testing.T) {
 			scr.loadedRequests[0] = false
 			scr.documents[0] = document.Document{}
 			if !scr.loadSelectedRequest() || scr.documents[0].Request.Body != `{"edited":true}` {
-				t.Fatalf("reload failed: %s", scr.responseError)
+				t.Fatalf("reload failed: %s", scr.operationError)
 			}
 			if operation == "save-as" {
 				original, err := source.Load(originalPath)
@@ -96,7 +96,7 @@ func TestFailedSaveAsPreservesDocumentMetadata(t *testing.T) {
 	if !reflect.DeepEqual(scr.documents[0], before) || scr.requestPaths[0] != doc.Path || scr.selectedRequestIndex != 0 {
 		t.Fatal("failed save-as changed document metadata, selection or path")
 	}
-	if scr.responseError == "" || scr.fatalError {
+	if scr.operationError == "" || scr.fatalError {
 		t.Fatal("save failure did not produce a non-fatal error")
 	}
 }
@@ -112,7 +112,7 @@ func TestUnnamedRequestIsOnlyALabelUntilSaved(t *testing.T) {
 	if scr.documents[0].Path != "" || scr.requestPaths[0] != newRequestName {
 		t.Fatal("unsaved label became storage metadata")
 	}
-	if scr.writeSelectedRequest("") || !strings.Contains(scr.responseError, "request file path is empty") {
+	if scr.writeSelectedRequest("") || !strings.Contains(scr.operationError, "request file path is empty") {
 		t.Fatal("request without a name should remain unsaved")
 	}
 	entries, err := os.ReadDir(dir)
@@ -120,7 +120,7 @@ func TestUnnamedRequestIsOnlyALabelUntilSaved(t *testing.T) {
 		t.Fatalf("unnamed request created files: %v, %v", entries, err)
 	}
 	if !scr.writeSelectedRequest("named") {
-		t.Fatal(scr.responseError)
+		t.Fatal(scr.operationError)
 	}
 	if scr.documents[0].Path != filepath.Join(dir, "named.curl") {
 		t.Fatal("named request did not retain writer metadata")

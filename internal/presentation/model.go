@@ -93,6 +93,7 @@ type Screen struct {
 	response             request.Response
 	hasResponse          bool
 	responseError        string
+	operationError       string
 	fatalError           bool
 	responsePanel        response.Panel
 	requestInFlight      bool
@@ -140,6 +141,7 @@ func (m Screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		msg.UpdateTarget(&m)
+		m.operationError = ""
 		m.requestCancel = nil
 		m.inFlightRequestID = 0
 		m.fatalError = msg.Fatal
