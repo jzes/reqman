@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -39,27 +38,15 @@ func (scr *Screen) selectPreviousRequest() {
 	}
 }
 
-func normalizedRequestName(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
-	}
-	if filepath.Ext(name) != ".curl" {
-		name += ".curl"
-	}
-	return filepath.Base(name)
-}
-
 func (scr *Screen) createRequest() {
 	newDocument := document.Document{
-		Name: newRequestName,
 		Request: request.Request{
 			Method:  request.MethodGet,
 			Headers: request.NewHeaders(),
 		},
 	}
 
-	scr.requestPaths = append(scr.requestPaths, newDocument.Name)
+	scr.requestPaths = append(scr.requestPaths, newRequestName)
 	scr.documents = append(scr.documents, newDocument)
 	scr.loadedRequests[len(scr.documents)-1] = true
 	scr.selectedRequestIndex = len(scr.requestPaths) - 1
@@ -75,25 +62,24 @@ func (scr *Screen) createRequest() {
 }
 
 func (scr *Screen) createNamedRequest(name string) {
-	name = normalizedRequestName(name)
-	if name == "" || scr.requestWriter == nil {
+	if strings.TrimSpace(name) == "" || scr.requestWriter == nil {
 		return
 	}
 
 	newDocument := document.Document{
-		Name: name,
 		Request: request.Request{
 			Method:  request.MethodGet,
 			Headers: request.NewHeaders(),
 		},
 	}
-	if err := scr.requestWriter.WriteToFile(newDocument); err != nil {
+	saved, err := scr.requestWriter.WriteToNewFile(newDocument, name)
+	if err != nil {
 		scr.showResponseError(fmt.Sprintf("Failed to create request: %v", err))
 		return
 	}
 
-	scr.requestPaths = append(scr.requestPaths, newDocument.Name)
-	scr.documents = append(scr.documents, newDocument)
+	scr.requestPaths = append(scr.requestPaths, saved.Path)
+	scr.documents = append(scr.documents, saved)
 	scr.loadedRequests[len(scr.documents)-1] = true
 	scr.selectedRequestIndex = len(scr.requestPaths) - 1
 	scr.ensureSelectedRequestVisible()
@@ -174,18 +160,20 @@ func (scr *Screen) writeSelectedRequest(name string) bool {
 		return false
 	}
 
-	documentToWrite := scr.documents[scr.selectedRequestIndex]
-	if name = normalizedRequestName(name); name != "" {
-		documentToWrite.Name = name
-		documentToWrite.Path = ""
+	doc := scr.documents[scr.selectedRequestIndex]
+	var saved document.Document
+	var err error
+	if name == "" {
+		saved, err = scr.requestWriter.WriteToFile(doc)
+	} else {
+		saved, err = scr.requestWriter.WriteToNewFile(doc, name)
 	}
-
-	if err := scr.requestWriter.WriteToFile(documentToWrite); err != nil {
+	if err != nil {
 		scr.showResponseError(fmt.Sprintf("Failed to save request: %v", err))
 		return false
 	}
-	scr.documents[scr.selectedRequestIndex] = documentToWrite
-	scr.requestPaths[scr.selectedRequestIndex] = documentToWrite.Name
+	scr.documents[scr.selectedRequestIndex] = saved
+	scr.requestPaths[scr.selectedRequestIndex] = saved.Path
 	scr.responseError = ""
 	return true
 }
@@ -254,7 +242,6 @@ func (scr *Screen) loadSelectedRequest() bool {
 	path := scr.requestPaths[scr.selectedRequestIndex]
 	if scr.requestLoader == nil {
 		scr.documents[scr.selectedRequestIndex] = document.Document{
-			Name: filepath.Base(path),
 			Path: path,
 			Request: request.Request{
 				Method:  request.MethodGet,

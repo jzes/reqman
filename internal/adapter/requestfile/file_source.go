@@ -13,7 +13,6 @@ import (
 )
 
 type Item struct {
-	Name      string
 	Extension string
 	Path      string
 	Content   []byte
@@ -67,7 +66,7 @@ func (s FileSource) Load(path string) (document.Document, error) {
 		return document.Document{}, fmt.Errorf("parse request file %q: %w", item.Path, err)
 	}
 
-	return document.Document{Name: item.Name, Path: item.Path, Request: parsed}, nil
+	return document.Document{Path: item.Path, Request: parsed}, nil
 }
 
 func (s FileSource) Write(doc document.Document) error {
@@ -143,10 +142,8 @@ func readItem(path string) (Item, error) {
 		return Item{}, err
 	}
 
-	name := filepath.Base(path)
 	return Item{
-		Name:      name,
-		Extension: filepath.Ext(name),
+		Extension: filepath.Ext(path),
 		Path:      path,
 		Content:   content,
 	}, nil

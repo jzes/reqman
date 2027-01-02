@@ -72,7 +72,8 @@ printf '%s' "$EDITED_BODY" > "$2"
 	}
 	t.Setenv("EDITOR", "'"+editor+"' --wait")
 	writer := &fakeWriter{}
-	scr := newScreenWithDeps([]document.Document{{Name: "test.curl", Request: request.Request{Body: `{"original":true}`}}}, writer, nil)
+	storedPath := filepath.Join(dir, "stored", "test.curl")
+	scr := newScreenWithDeps([]document.Document{{Path: storedPath, Request: request.Request{Body: `{"original":true}`}}}, writer, nil)
 	scr.config.EditorMode = config.GUI
 	scr.focusedPanel = focusedPanelBody
 	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -87,6 +88,9 @@ printf '%s' "$EDITED_BODY" > "$2"
 	if err != nil {
 		t.Fatal(err)
 	}
+	if filepath.Base(string(path)) != "test.json" || scr.documents[0].Path != storedPath {
+		t.Fatal("editor buffer name was not derived from the stored path, or editing changed that path")
+	}
 	if _, err := os.Stat(filepath.Dir(string(path))); !os.IsNotExist(err) {
 		t.Fatal("temporary body buffer leaked")
 	}
@@ -99,7 +103,7 @@ func TestMissingEditorDoesNotPreventRequestManagement(t *testing.T) {
 	t.Setenv("EDITOR", "")
 	writer := &fakeWriter{}
 	doer := &fakeDoer{response: request.Response{StatusCode: 200, Body: "result"}}
-	scr := newScreenWithDeps([]document.Document{{Name: "test.curl", Request: request.Request{Body: "payload"}}}, writer, doer)
+	scr := newScreenWithDeps([]document.Document{{Path: "test.curl", Request: request.Request{Body: "payload"}}}, writer, doer)
 	scr.hasResponse = true
 	scr.response = request.Response{StatusCode: 201, Body: "previous result"}
 	scr.focusedPanel = focusedPanelBody

@@ -22,7 +22,6 @@ func TestSavingUsesDocumentAndSendingUsesOnlyRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := document.Document{
-		Name: "users.curl",
 		Path: filepath.Join(t.TempDir(), "users.curl"),
 		Request: request.Request{
 			Method: request.MethodPost,
@@ -57,7 +56,6 @@ func TestSavingUsesDocumentAndSendingUsesOnlyRequest(t *testing.T) {
 
 func TestBodyEditPreservesDocumentMetadata(t *testing.T) {
 	doc := document.Document{
-		Name:    "one.curl",
 		Path:    filepath.Join(t.TempDir(), "one.curl"),
 		Request: request.Request{Body: "old body"},
 	}
@@ -74,7 +72,7 @@ func TestBodyExternalEditorKeyAndCompletion(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			t.Setenv("EDITOR", "true")
-			scr := newScreen([]document.Document{{Name: "one.curl", Request: request.Request{Body: `{}`}}, {Name: "two.curl", Request: request.Request{Body: `[]`}}})
+			scr := newScreen([]document.Document{{Path: "one.curl", Request: request.Request{Body: `{}`}}, {Path: "two.curl", Request: request.Request{Body: `[]`}}})
 			scr.config.EditorMode = mode
 			scr.focusedPanel = focusedPanelBody
 			scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -134,7 +132,7 @@ func TestBodyExternalEditorMissingEditorAndEmptyList(t *testing.T) {
 func TestQuitCancelsBodyEditor(t *testing.T) {
 	for _, quit := range []string{"ctrl+c", ":q", ":wq"} {
 		t.Run(quit, func(t *testing.T) {
-			scr := newScreenWithDeps([]document.Document{{Name: "test.curl"}}, &fakeWriter{}, nil)
+			scr := newScreenWithDeps([]document.Document{{Path: "test.curl"}}, &fakeWriter{}, nil)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			scr.editorCancel = cancel

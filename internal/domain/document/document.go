@@ -3,9 +3,9 @@ package document
 
 import "github.com/jzes/reqman/internal/domain/request"
 
-// Document is a stored or unsaved request. Its metadata is not sent over HTTP.
+// Document associates a request with its file path. An empty Path denotes an
+// unsaved document. The file name is derived from Path, not stored separately.
 type Document struct {
-	Name    string
 	Path    string
 	Request request.Request
 }

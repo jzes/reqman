@@ -31,8 +31,8 @@ func TestFileSourceAssociatesMetadataWithParsedRequest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if doc.Name != name || doc.Path != path {
-			t.Fatalf("document metadata = %q, %q; want %q, %q", doc.Name, doc.Path, name, path)
+		if doc.Path != path || filepath.Base(doc.Path) != name {
+			t.Fatalf("document path = %q, want %q", doc.Path, path)
 		}
 		if !reflect.DeepEqual(doc.Request, wantRequest) {
 			t.Fatalf("file metadata affected parsed request: %+v", doc.Request)
@@ -52,7 +52,7 @@ func TestFileSourceSerializesOnlyRequestContent(t *testing.T) {
 	}
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
 	for _, name := range []string{"original.curl", "renamed.curl"} {
-		doc := document.Document{Name: name, Path: filepath.Join(dir, name), Request: req}
+		doc := document.Document{Path: filepath.Join(dir, name), Request: req}
 		if err := source.Write(doc); err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +196,6 @@ func TestFileSourceWritesEmptyRequestRoundTrip(t *testing.T) {
 	path := filepath.Join(dir, "empty.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
 	err := source.Write(document.Document{
-		Name:    "empty.curl",
 		Path:    path,
 		Request: request.Request{Method: request.MethodGet},
 	})
@@ -218,8 +217,8 @@ func TestFileSourceWritesEmptyRequestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := loaded.Name; got != "empty.curl" {
-		t.Fatalf("Name = %q, want empty.curl", got)
+	if got := loaded.Path; got != path {
+		t.Fatalf("Path = %q, want %q", got, path)
 	}
 	if got := loaded.Request.URL.String(); got != "" {
 		t.Fatalf("URL = %q, want empty", got)

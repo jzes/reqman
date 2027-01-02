@@ -2,6 +2,7 @@ package presentation
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 )
 
 func TestViewRendersBodyAndResponsePanels(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl", Request: request.Request{Body: "{}"}}})
+	screen := newScreen([]document.Document{{Path: "req.curl", Request: request.Request{Body: "{}"}}})
 	screen.width = 100
 	screen.height = 30
 
@@ -27,7 +28,8 @@ func TestViewRendersBodyAndResponsePanels(t *testing.T) {
 }
 
 func TestViewRendersRequestNamesWithoutExtension(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "books.curl"}})
+	path := filepath.Join("requests", "nested", "books.curl")
+	screen := newScreen([]document.Document{{Path: path}})
 
 	view := screen.View()
 	if !strings.Contains(view, "books") {
@@ -36,12 +38,15 @@ func TestViewRendersRequestNamesWithoutExtension(t *testing.T) {
 	if strings.Contains(view, "books.curl") {
 		t.Fatalf("view contains request extension: %q", view)
 	}
+	if strings.Contains(view, path) || strings.Contains(view, "nested") {
+		t.Fatalf("view shows the storage path instead of its base name: %q", view)
+	}
 }
 
 func TestScreenLoadsOnlySelectedRequest(t *testing.T) {
 	loader := &countingLoader{documents: map[string]document.Document{
-		"one.curl": {Name: "one.curl", Request: request.Request{Body: "one"}},
-		"two.curl": {Name: "two.curl", Request: request.Request{Body: "two"}},
+		"one.curl": {Path: "one.curl", Request: request.Request{Body: "one"}},
+		"two.curl": {Path: "two.curl", Request: request.Request{Body: "two"}},
 	}}
 	screen := NewScreen([]string{"one.curl", "two.curl"}, nil, nil, loader, config.Default())
 
@@ -59,7 +64,7 @@ func TestScreenLoadsOnlySelectedRequest(t *testing.T) {
 }
 
 func TestViewRendersTopBar(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.width = 80
 
 	view := ansiSequencePattern.ReplaceAllString(screen.View(), "")
@@ -75,7 +80,7 @@ func TestViewRendersTopBar(t *testing.T) {
 func TestRequestsPanelScrollsToSelectedRequest(t *testing.T) {
 	documents := make([]document.Document, 10)
 	for i := range documents {
-		documents[i] = document.Document{Name: fmt.Sprintf("req-%d.curl", i+1)}
+		documents[i] = document.Document{Path: fmt.Sprintf("req-%d.curl", i+1)}
 	}
 	screen := newScreen(documents)
 	screen.height = 6

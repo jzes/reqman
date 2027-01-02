@@ -14,7 +14,7 @@ import (
 )
 
 func TestResponsePanelVerticalNavigation(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelHeaders
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
@@ -39,7 +39,7 @@ func TestResponsePanelVerticalNavigation(t *testing.T) {
 }
 
 func TestResponsePanelLeftNavigationFocusesRequests(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelResponse
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
@@ -49,7 +49,7 @@ func TestResponsePanelLeftNavigationFocusesRequests(t *testing.T) {
 }
 
 func TestResponseRendersTabs(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.hasResponse = true
 	screen.response = request.Response{Status: "200 OK", StatusCode: 200, Duration: 123 * time.Millisecond}
 
@@ -76,7 +76,7 @@ func TestResponseRendersTabs(t *testing.T) {
 }
 
 func TestResponseBodyTabFormatsJSON(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.hasResponse = true
 	screen.responsePanel.SelectTab(response.TabBody)
 	screen.response = request.Response{Body: `{"name":"x","items":[1,2]}`}
@@ -91,7 +91,7 @@ func TestResponseBodyTabFormatsJSON(t *testing.T) {
 }
 
 func TestResponseBodyWrapsLongLines(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.hasResponse = true
 	screen.responsePanel.SelectTab(response.TabBody)
 	screen.response = request.Response{Body: `{"message":"` + strings.Repeat("x", 120) + `END"}`}
@@ -112,7 +112,7 @@ func TestResponseBodyWrapsLongLines(t *testing.T) {
 }
 
 func TestResponseHeadersTabRendersSortedTable(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.hasResponse = true
 	screen.responsePanel.SelectTab(response.TabHeaders)
 	screen.response = request.Response{Headers: request.NewHeadersFrom(map[string][]string{
@@ -140,7 +140,7 @@ func TestResponseHeadersTabRendersSortedTable(t *testing.T) {
 }
 
 func TestResponseTabNavigation(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelResponse
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
@@ -160,7 +160,7 @@ func TestResponseTabNavigation(t *testing.T) {
 }
 
 func TestResponseTabNavigationMode(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelResponse
 
 	screen, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -209,7 +209,7 @@ func TestResponseTabNavigationMode(t *testing.T) {
 }
 
 func TestResponseWithoutResultDoesNotStartEditor(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelResponse
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	screen, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -219,7 +219,7 @@ func TestResponseWithoutResultDoesNotStartEditor(t *testing.T) {
 }
 
 func TestStatusPanelRendersAsInputPanel(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelDoButton
 
 	panel := screen.renderDoButton()
@@ -235,7 +235,7 @@ func TestStatusPanelRendersAsInputPanel(t *testing.T) {
 }
 
 func TestStatusPanelRendersDoingStateWithSpinner(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.requestInFlight = true
 
 	panel := screen.renderDoButton()
@@ -251,7 +251,7 @@ func TestStatusPanelRendersDoingStateWithSpinner(t *testing.T) {
 }
 
 func TestDoButtonDoesNotEnterInsertMode(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Path: "req.curl"}})
 	screen.focusedPanel = focusedPanelDoButton
 
 	updated, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -265,7 +265,7 @@ func TestDoButtonDoesNotEnterInsertMode(t *testing.T) {
 
 func TestDoButtonEnterRunsRequest(t *testing.T) {
 	doer := &fakeDoer{response: request.Response{Status: "200 OK"}}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl"}}, nil, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl"}}, nil, doer)
 	screen.focusedPanel = focusedPanelDoButton
 
 	updated, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEnter})

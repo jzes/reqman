@@ -3,6 +3,7 @@ package presentation
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestCommandPanelWriteCommandSavesRequest(t *testing.T) {
 	}
 
 	writer := &fakeWriter{}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
@@ -57,7 +58,10 @@ func TestCommandPanelWriteCommandSavesRequest(t *testing.T) {
 	if got := writer.calls; got != 1 {
 		t.Fatalf("write calls = %d, want 1", got)
 	}
-	if got := writer.document.Name; got != "req.curl" {
+	if writer.writeCalls != 1 || writer.newFileCalls != 0 {
+		t.Fatal("normal save did not use WriteToFile")
+	}
+	if got := filepath.Base(writer.document.Path); got != "req.curl" {
 		t.Fatalf("written request name = %q, want req.curl", got)
 	}
 	if screen.commandPanel.Open {
@@ -71,8 +75,12 @@ func TestCommandPanelWriteCommandSavesRequestWithName(t *testing.T) {
 		t.Fatalf("NewURL() error = %v", err)
 	}
 
-	writer := &fakeWriter{}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
+	saved := document.Document{
+		Path:    filepath.Join("stored", "nova-req.curl"),
+		Request: request.Request{URL: parsedURL},
+	}
+	writer := &fakeWriter{result: &saved}
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("w nova-req")})
@@ -83,17 +91,23 @@ func TestCommandPanelWriteCommandSavesRequestWithName(t *testing.T) {
 	if got := writer.calls; got != 1 {
 		t.Fatalf("write calls = %d, want 1", got)
 	}
-	if got := writer.document.Name; got != "nova-req.curl" {
-		t.Fatalf("written request name = %q, want nova-req.curl", got)
+	if got := writer.name; got != "nova-req" {
+		t.Fatalf("requested name = %q, want nova-req", got)
 	}
-	if got := writer.document.Path; got != "" {
-		t.Fatalf("written request path = %q, want empty", got)
+	if writer.newFileCalls != 1 || writer.writeCalls != 0 {
+		t.Fatal("save-as did not use WriteToNewFile")
 	}
-	if got := screen.documents[screen.selectedRequestIndex].Name; got != "nova-req.curl" {
+	if writer.document.Path != "req.curl" {
+		t.Fatal("TUI changed storage metadata before passing it to the writer")
+	}
+	if got := filepath.Base(screen.documents[screen.selectedRequestIndex].Path); got != "nova-req.curl" {
 		t.Fatalf("selected request name = %q, want nova-req.curl", got)
 	}
-	if got := screen.requestPaths[screen.selectedRequestIndex]; got != "nova-req.curl" {
-		t.Fatalf("selected request path = %q, want nova-req.curl", got)
+	if got := screen.requestPaths[screen.selectedRequestIndex]; got != saved.Path {
+		t.Fatalf("selected request path = %q, want %q", got, saved.Path)
+	}
+	if got := screen.documents[screen.selectedRequestIndex].Path; got != saved.Path {
+		t.Fatalf("document path = %q, want %q", got, saved.Path)
 	}
 	if screen.commandPanel.Open {
 		t.Fatal("command panel is open, want closed")
@@ -116,8 +130,11 @@ func TestCommandPanelAddCommandCreatesEmptyRequest(t *testing.T) {
 	if len(screen.documents) != 1 {
 		t.Fatalf("documents len = %d, want 1", len(screen.documents))
 	}
-	if got := screen.documents[0].Name; got != newRequestName {
-		t.Fatalf("new request name = %q, want %q", got, newRequestName)
+	if got := screen.documents[0].Path; got != "" {
+		t.Fatalf("unsaved document path = %q, want empty", got)
+	}
+	if got := screen.requestPaths[0]; got != newRequestName {
+		t.Fatalf("unsaved request label = %q, want %q", got, newRequestName)
 	}
 	if got := screen.documents[0].Request.Method; got != request.MethodGet {
 		t.Fatalf("new request method = %q, want GET", got)
@@ -146,7 +163,7 @@ func TestCommandPanelWriteCommandShowsSaveError(t *testing.T) {
 	}
 
 	writer := &fakeWriter{err: errors.New("disk full")}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
@@ -173,7 +190,7 @@ func TestCommandPanelWriteRunCommandSavesAndRunsRequest(t *testing.T) {
 
 	writer := &fakeWriter{}
 	doer := &fakeDoer{response: request.Response{Status: "200 OK"}}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("wr")})
@@ -184,7 +201,7 @@ func TestCommandPanelWriteRunCommandSavesAndRunsRequest(t *testing.T) {
 	if got := writer.calls; got != 1 {
 		t.Fatalf("write calls = %d, want 1", got)
 	}
-	if got := writer.document.Name; got != "req.curl" {
+	if got := filepath.Base(writer.document.Path); got != "req.curl" {
 		t.Fatalf("written request name = %q, want req.curl", got)
 	}
 	if !screen.requestInFlight {
@@ -211,7 +228,7 @@ func TestCommandPanelWriteRunDoesNotRunWhenSaveFails(t *testing.T) {
 
 	writer := &fakeWriter{err: errors.New("permission denied")}
 	doer := &fakeDoer{response: request.Response{Status: "200 OK"}}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("wr")})
@@ -241,7 +258,7 @@ func TestCommandPanelWriteQuitCommandSavesAndQuits(t *testing.T) {
 
 	writer := &fakeWriter{}
 	doer := &fakeDoer{response: request.Response{Status: "200 OK"}}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, doer)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("wq")})
@@ -252,7 +269,7 @@ func TestCommandPanelWriteQuitCommandSavesAndQuits(t *testing.T) {
 	if got := writer.calls; got != 1 {
 		t.Fatalf("write calls = %d, want 1", got)
 	}
-	if got := writer.document.Name; got != "req.curl" {
+	if got := filepath.Base(writer.document.Path); got != "req.curl" {
 		t.Fatalf("written request name = %q, want req.curl", got)
 	}
 	if got := doer.calls; got != 0 {
@@ -270,7 +287,7 @@ func TestCommandPanelWriteQuitDoesNotQuitWhenSaveFails(t *testing.T) {
 	}
 
 	writer := &fakeWriter{err: errors.New("read-only filesystem")}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, writer, nil)
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("wq")})
@@ -287,7 +304,11 @@ func TestCommandPanelWriteQuitDoesNotQuitWhenSaveFails(t *testing.T) {
 }
 
 func TestNewRequestFlowCreatesFileSelectsRequestAndEditsURL(t *testing.T) {
-	writer := &fakeWriter{}
+	saved := document.Document{
+		Path:    filepath.Join("stored", "Books.curl"),
+		Request: request.Request{Method: request.MethodGet, Headers: request.NewHeaders()},
+	}
+	writer := &fakeWriter{result: &saved}
 	screen := newScreenWithDeps(nil, writer, nil)
 	screen.focusedPanel = focusedPanelRequests
 
@@ -304,14 +325,20 @@ func TestNewRequestFlowCreatesFileSelectsRequestAndEditsURL(t *testing.T) {
 	if got := writer.calls; got != 1 {
 		t.Fatalf("write calls = %d, want 1", got)
 	}
-	if got := writer.document.Name; got != "Books.curl" {
-		t.Fatalf("written request name = %q, want Books.curl", got)
+	if got := writer.name; got != "Books" {
+		t.Fatalf("requested name = %q, want Books", got)
+	}
+	if writer.newFileCalls != 1 || writer.writeCalls != 0 {
+		t.Fatal("creation did not use WriteToNewFile")
 	}
 	if got := writer.document.Path; got != "" {
 		t.Fatalf("written request path = %q, want empty", got)
 	}
 	if len(screen.documents) != 1 {
 		t.Fatalf("documents len = %d, want 1", len(screen.documents))
+	}
+	if screen.documents[0].Path != saved.Path || screen.requestPaths[0] != saved.Path {
+		t.Fatal("TUI did not retain the metadata returned by the writer")
 	}
 	if screen.selectedRequestIndex != 0 {
 		t.Fatalf("selected request index = %d, want 0", screen.selectedRequestIndex)
@@ -392,7 +419,7 @@ func TestCommandPanelRunCommandRunsSelectedRequest(t *testing.T) {
 			Duration: 12 * time.Millisecond,
 		},
 	}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl", Request: request.Request{URL: parsedURL}}}, nil, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl", Request: request.Request{URL: parsedURL}}}, nil, doer)
 
 	updated, _ := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	updated, _ = updateScreen(t, updated, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
@@ -424,7 +451,7 @@ func TestCommandPanelRunCommandRunsSelectedRequest(t *testing.T) {
 
 func TestCommandPanelRunCommandShowsLoadingState(t *testing.T) {
 	doer := &fakeDoer{response: request.Response{Status: "200 OK"}}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl"}}, nil, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl"}}, nil, doer)
 
 	updated, _ := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	updated, _ = updateScreen(t, updated, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
@@ -450,7 +477,7 @@ func TestCommandPanelRunCommandShowsLoadingState(t *testing.T) {
 
 func TestEscCancelsInFlightRequest(t *testing.T) {
 	doer := &fakeDoer{}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl"}}, nil, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl"}}, nil, doer)
 	screen.focusedPanel = focusedPanelDoButton
 
 	updated, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
@@ -478,7 +505,7 @@ func TestEscCancelsInFlightRequest(t *testing.T) {
 
 func TestFatalRequestErrorPromptsBeforeQuittingApplication(t *testing.T) {
 	doer := &fakeDoer{err: fmt.Errorf("request setup failed: %w", apperror.ErrFatal)}
-	screen := newScreenWithDeps([]document.Document{{Name: "req.curl"}}, nil, doer)
+	screen := newScreenWithDeps([]document.Document{{Path: "req.curl"}}, nil, doer)
 	screen.focusedPanel = focusedPanelDoButton
 
 	updated, cmd := updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyEnter})
@@ -514,7 +541,7 @@ func TestFatalRequestErrorPromptsBeforeQuittingApplication(t *testing.T) {
 }
 
 func TestCommandPanelRendersFloatingCommandInput(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "Req"}})
+	screen := newScreen([]document.Document{{Path: "Req"}})
 	screen.width = 80
 	screen.height = 20
 	screen.commandPanel.Open = true
@@ -546,7 +573,7 @@ func TestCommandPanelRendersFloatingCommandInput(t *testing.T) {
 }
 
 func TestCommandPanelHelpCommandOpensHelpPopup(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "Req"}})
+	screen := newScreen([]document.Document{{Path: "Req"}})
 	screen.width = 80
 	screen.height = 24
 
@@ -573,7 +600,7 @@ func TestCommandPanelHelpCommandOpensHelpPopup(t *testing.T) {
 }
 
 func TestHelpPopupEscCloses(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "Req"}})
+	screen := newScreen([]document.Document{{Path: "Req"}})
 	screen.helpOpen = true
 	screen.commandPanel.Open = false
 
@@ -597,7 +624,7 @@ func TestHelpTitleBarRendersOutsideBorderAsCapsule(t *testing.T) {
 }
 
 func TestCommandPanelOverlayPreservesBaseLineOutsidePanel(t *testing.T) {
-	screen := newScreen([]document.Document{{Name: "Req"}})
+	screen := newScreen([]document.Document{{Path: "Req"}})
 	screen.commandPanel.Open = true
 	screen.commandPanel.Input = "❯"
 

@@ -23,7 +23,7 @@ func (scr Screen) startBodyEdit() (tea.Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	doc := scr.documents[scr.selectedRequestIndex]
-	session, err := bodyeditor.New(ctx, scr.config.EditorMode, os.Getenv("EDITOR"), doc.Name, doc.Request.Body)
+	session, err := bodyeditor.New(ctx, scr.config.EditorMode, os.Getenv("EDITOR"), doc.Path, doc.Request.Body)
 	if err != nil {
 		cancel()
 		scr.responseError = fmt.Sprintf("Failed to open body editor: %v", err)
