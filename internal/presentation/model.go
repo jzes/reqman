@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/jzes/reqman/internal/config"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 	presentationcommandpanel "github.com/jzes/reqman/internal/presentation/commandpanel"
 	"github.com/jzes/reqman/internal/presentation/panels/headers"
@@ -73,7 +74,7 @@ type Screen struct {
 	methodList           list.Model
 	methodSelectorOpen   bool
 	requestPaths         []string
-	requests             []request.Request
+	documents            []document.Document
 	loadedRequests       map[int]bool
 	selectedRequestIndex int
 	requestScrollOffset  int
@@ -104,7 +105,7 @@ func NewScreen(requestPaths []string, rw presentationrequest.RequestWriter, rd p
 	screen := Screen{
 		config:         cfg,
 		requestPaths:   requestPaths,
-		requests:       make([]request.Request, len(requestPaths)),
+		documents:      make([]document.Document, len(requestPaths)),
 		loadedRequests: make(map[int]bool),
 		headersEditor:  headers.NewPanel(),
 		url:            newURLPanel(),

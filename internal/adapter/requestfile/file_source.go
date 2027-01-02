@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jzes/reqman/internal/domain/request"
+	"github.com/jzes/reqman/internal/domain/document"
 )
 
 type Item struct {
@@ -51,38 +51,38 @@ func (s FileSource) List(dir string) ([]string, error) {
 	return paths, nil
 }
 
-func (s FileSource) Load(path string) (request.Request, error) {
+func (s FileSource) Load(path string) (document.Document, error) {
 	item, err := readItem(path)
 	if err != nil {
-		return request.Request{}, err
+		return document.Document{}, err
 	}
 
 	format, ok := s.formats[item.Extension]
 	if !ok || format.Parse == nil {
-		return request.Request{}, fmt.Errorf("unsupported request file extension %q", item.Extension)
+		return document.Document{}, fmt.Errorf("unsupported request file extension %q", item.Extension)
 	}
 
-	parsed, err := format.Parse(item.Name, item.Path, item.Content)
+	parsed, err := format.Parse(item.Content)
 	if err != nil {
-		return request.Request{}, fmt.Errorf("parse request file %q: %w", item.Path, err)
+		return document.Document{}, fmt.Errorf("parse request file %q: %w", item.Path, err)
 	}
 
-	return parsed, nil
+	return document.Document{Name: item.Name, Path: item.Path, Request: parsed}, nil
 }
 
-func (s FileSource) Write(request request.Request) error {
-	extension := filepath.Ext(request.Path)
+func (s FileSource) Write(doc document.Document) error {
+	extension := filepath.Ext(doc.Path)
 	format, ok := s.formats[extension]
 	if !ok || format.Format == nil {
 		return fmt.Errorf("unsupported request file extension %q", extension)
 	}
 
-	content, err := format.Format(request)
+	content, err := format.Format(doc.Request)
 	if err != nil {
 		return err
 	}
 
-	return writeFileAtomically(request.Path, content)
+	return writeFileAtomically(doc.Path, content)
 }
 
 func writeFileAtomically(path string, content []byte) error {

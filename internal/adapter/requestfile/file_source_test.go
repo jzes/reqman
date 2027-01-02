@@ -3,14 +3,68 @@ package requestfile
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/jzes/reqman/internal/adapter/requestcurl"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 )
 
 var curlFormat = Format{Parse: requestcurl.Parse, Format: requestcurl.Format}
+
+func TestFileSourceAssociatesMetadataWithParsedRequest(t *testing.T) {
+	dir := t.TempDir()
+	content := []byte(`curl -X POST -H 'Accept: application/json' -H 'Accept: text/plain' -d '{"ok":true}' https://example.com/users`)
+	wantRequest, err := requestcurl.Parse(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
+	for _, name := range []string{"one.curl", "two.curl"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := source.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Name != name || doc.Path != path {
+			t.Fatalf("document metadata = %q, %q; want %q, %q", doc.Name, doc.Path, name, path)
+		}
+		if !reflect.DeepEqual(doc.Request, wantRequest) {
+			t.Fatalf("file metadata affected parsed request: %+v", doc.Request)
+		}
+	}
+}
+
+func TestFileSourceSerializesOnlyRequestContent(t *testing.T) {
+	dir := t.TempDir()
+	req, err := requestcurl.Parse([]byte(`curl -X POST -d '{"name":"Maria"}' https://example.com/users`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantContent, err := requestcurl.Format(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
+	for _, name := range []string{"original.curl", "renamed.curl"} {
+		doc := document.Document{Name: name, Path: filepath.Join(dir, name), Request: req}
+		if err := source.Write(doc); err != nil {
+			t.Fatal(err)
+		}
+		content, err := os.ReadFile(doc.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(content) != string(wantContent) {
+			t.Fatalf("document metadata affected serialized request: %q", content)
+		}
+	}
+}
 
 func TestFileSourceWritesRequestToFile(t *testing.T) {
 	parsedURL, err := request.NewURL("http://localhost/books")
@@ -20,15 +74,17 @@ func TestFileSourceWritesRequestToFile(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "req.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
-	err = source.Write(request.Request{
-		Path:   path,
-		URL:    parsedURL,
-		Method: request.MethodPost,
-		Headers: request.NewHeadersFrom(map[string][]string{
-			"Content-Type": {"application/json"},
-			"X-Test":       {"yes"},
-		}),
-		Body: `{"name":"x"}`,
+	err = source.Write(document.Document{
+		Path: path,
+		Request: request.Request{
+			URL:    parsedURL,
+			Method: request.MethodPost,
+			Headers: request.NewHeadersFrom(map[string][]string{
+				"Content-Type": {"application/json"},
+				"X-Test":       {"yes"},
+			}),
+			Body: `{"name":"x"}`,
+		},
 	})
 	if err != nil {
 		t.Fatalf("Write() error = %v", err)
@@ -49,7 +105,7 @@ func TestFileSourceWriteDoesNotLeaveTempFile(t *testing.T) {
 	path := filepath.Join(dir, "req.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
 
-	if err := source.Write(request.Request{Path: path, Method: request.MethodGet}); err != nil {
+	if err := source.Write(document.Document{Path: path, Request: request.Request{Method: request.MethodGet}}); err != nil {
 		t.Fatalf("Write() error = %v", err)
 	}
 
@@ -73,7 +129,7 @@ func TestFileSourceWritePreservesExistingFilePermissions(t *testing.T) {
 	}
 
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
-	if err := source.Write(request.Request{Path: path, Method: request.MethodGet}); err != nil {
+	if err := source.Write(document.Document{Path: path, Request: request.Request{Method: request.MethodGet}}); err != nil {
 		t.Fatalf("Write() error = %v", err)
 	}
 
@@ -96,14 +152,16 @@ func TestFileSourceWritesMultilineJSONBodyRoundTrip(t *testing.T) {
 	path := filepath.Join(dir, "req.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
 	body := "{\n  \"name\": \"x\",\n  \"active\": true\n}"
-	err = source.Write(request.Request{
-		Path:   path,
-		URL:    parsedURL,
-		Method: request.MethodPost,
-		Headers: request.NewHeadersFrom(map[string][]string{
-			"Content-Type": {"application/json"},
-		}),
-		Body: body,
+	err = source.Write(document.Document{
+		Path: path,
+		Request: request.Request{
+			URL:    parsedURL,
+			Method: request.MethodPost,
+			Headers: request.NewHeadersFrom(map[string][]string{
+				"Content-Type": {"application/json"},
+			}),
+			Body: body,
+		},
 	})
 	if err != nil {
 		t.Fatalf("Write() error = %v", err)
@@ -128,7 +186,7 @@ func TestFileSourceWritesMultilineJSONBodyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got := loaded.Body; got != body {
+	if got := loaded.Request.Body; got != body {
 		t.Fatalf("Body = %q, want %q", got, body)
 	}
 }
@@ -137,10 +195,10 @@ func TestFileSourceWritesEmptyRequestRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "empty.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
-	err := source.Write(request.Request{
-		Name:   "empty.curl",
-		Path:   path,
-		Method: request.MethodGet,
+	err := source.Write(document.Document{
+		Name:    "empty.curl",
+		Path:    path,
+		Request: request.Request{Method: request.MethodGet},
 	})
 	if err != nil {
 		t.Fatalf("Write() error = %v", err)
@@ -163,10 +221,10 @@ func TestFileSourceWritesEmptyRequestRoundTrip(t *testing.T) {
 	if got := loaded.Name; got != "empty.curl" {
 		t.Fatalf("Name = %q, want empty.curl", got)
 	}
-	if got := loaded.URL.String(); got != "" {
+	if got := loaded.Request.URL.String(); got != "" {
 		t.Fatalf("URL = %q, want empty", got)
 	}
-	if got := loaded.Method; got != request.MethodGet {
+	if got := loaded.Request.Method; got != request.MethodGet {
 		t.Fatalf("Method = %q, want GET", got)
 	}
 }
@@ -179,13 +237,15 @@ func TestFileSourceWritesRepeatedHeaders(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "req.curl")
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
-	err = source.Write(request.Request{
-		Path:   path,
-		URL:    parsedURL,
-		Method: request.MethodGet,
-		Headers: request.NewHeadersFrom(map[string][]string{
-			"Accept": {"application/json", "text/plain"},
-		}),
+	err = source.Write(document.Document{
+		Path: path,
+		Request: request.Request{
+			URL:    parsedURL,
+			Method: request.MethodGet,
+			Headers: request.NewHeadersFrom(map[string][]string{
+				"Accept": {"application/json", "text/plain"},
+			}),
+		},
 	})
 	if err != nil {
 		t.Fatalf("Write() error = %v", err)
@@ -219,12 +279,14 @@ func TestFileSourceListSkipsInvalidCurlContent(t *testing.T) {
 
 	if _, err := source.Load(path); err == nil {
 		t.Fatal("Load() error = nil, want error")
+	} else if !strings.Contains(err.Error(), path) {
+		t.Fatalf("parse error lost file context: %v", err)
 	}
 }
 
 func TestFileSourceWriteReturnsError(t *testing.T) {
 	source := NewFileSource(map[string]Format{requestcurl.Extension: curlFormat})
-	err := source.Write(request.Request{Path: filepath.Join(t.TempDir(), "missing", "req.curl")})
+	err := source.Write(document.Document{Path: filepath.Join(t.TempDir(), "missing", "req.curl")})
 	if err == nil {
 		t.Fatal("Write() error = nil, want error")
 	}

@@ -220,6 +220,11 @@ curl -X GET localhost:8080/health
 
 ## Development
 
+The HTTP model (`internal/domain/request.Request`) contains only method, URL,
+headers, and body. A document (`internal/domain/document.Document`) associates
+that request with its file name and path. File adapters load and save documents;
+parsers, formatters, and the HTTP client work only with request content.
+
 Run all tests:
 
 ```sh

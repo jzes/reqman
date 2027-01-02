@@ -1,9 +1,9 @@
 package request
 
-import "github.com/jzes/reqman/internal/domain/request"
+import "github.com/jzes/reqman/internal/domain/document"
 
 type requestWriter interface {
-	WriteToFile(request.Request) error
+	WriteToFile(document.Document) error
 }
 
 type RequestWriter = requestWriter

@@ -2,7 +2,7 @@ package requestcurl
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"strings"
 
 	"github.com/jzes/reqman/internal/domain/request"
@@ -67,11 +67,11 @@ func (s *curlArgParser) handleBodyFlag(args []string, index int) (int, error) {
 		return index, err
 	}
 	if s.request.Body != "" {
-		return index, fmt.Errorf("multiple request bodies are not supported")
+		return index, errors.New(multipleBodiesErrorMessage)
 	}
 	value = normalizeJSONBodyNewlines(value)
 	if !json.Valid([]byte(value)) {
-		return index, fmt.Errorf("request body must be valid JSON")
+		return index, errors.New(invalidJSONBodyErrorMessage)
 	}
 
 	s.request.Body = value

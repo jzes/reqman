@@ -7,11 +7,12 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 )
 
 func TestURLEditorSyncsURLToSelectedRequest(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen = enterURLTextInsertMode(t, screen)
@@ -20,7 +21,7 @@ func TestURLEditorSyncsURLToSelectedRequest(t *testing.T) {
 	if got := screen.url.Value(); got != "localhost/books" {
 		t.Fatalf("URL input = %q, want localhost/books", got)
 	}
-	if got := screen.requests[0].URL.String(); got != "localhost/books" {
+	if got := screen.documents[0].Request.URL.String(); got != "localhost/books" {
 		t.Fatalf("request URL = %q, want localhost/books", got)
 	}
 }
@@ -30,13 +31,13 @@ func TestURLEditorShowsInvalidURLError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewURL() error = %v", err)
 	}
-	screen := newScreen([]request.Request{{URL: parsedURL}})
+	screen := newScreen([]document.Document{{Request: request.Request{URL: parsedURL}}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen.url.SetValue("http://[::1")
 	screen.syncURLToSelectedRequest()
 
-	if got := screen.requests[0].URL.String(); got != "http://localhost/books" {
+	if got := screen.documents[0].Request.URL.String(); got != "http://localhost/books" {
 		t.Fatalf("request URL = %q, want previous URL", got)
 	}
 	if got := screen.renderResponse(); !strings.Contains(got, "Invalid URL:") {
@@ -45,7 +46,7 @@ func TestURLEditorShowsInvalidURLError(t *testing.T) {
 }
 
 func TestURLNormalModeIEntersNavigationMode(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -63,7 +64,7 @@ func TestURLNormalModeIEntersNavigationMode(t *testing.T) {
 }
 
 func TestURLNavigationModeIEntersTextInsertMode(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen = enterURLTextInsertMode(t, screen)
@@ -82,7 +83,7 @@ func TestURLNavigationModeAEntersTextInsertModeAfterCurrentCharacter(t *testing.
 	if err != nil {
 		t.Fatalf("NewURL() error = %v", err)
 	}
-	screen := newScreen([]request.Request{{URL: parsedURL}})
+	screen := newScreen([]document.Document{{Request: request.Request{URL: parsedURL}}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -99,7 +100,7 @@ func TestURLNavigationModeShiftAEntersTextInsertModeAtEndOfLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewURL() error = %v", err)
 	}
-	screen := newScreen([]request.Request{{URL: parsedURL}})
+	screen := newScreen([]document.Document{{Request: request.Request{URL: parsedURL}}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -112,7 +113,7 @@ func TestURLNavigationModeShiftAEntersTextInsertModeAtEndOfLine(t *testing.T) {
 }
 
 func TestURLEscTransitionsFromInsertToNavigateToPanel(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 	screen = enterURLTextInsertMode(t, screen)
 
@@ -140,7 +141,7 @@ func TestURLEscTransitionsFromInsertToNavigateToPanel(t *testing.T) {
 }
 
 func TestURLCursorModeTracksInsertAndNavigationModes(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 
 	if got := screen.url.CursorMode(); got != cursor.CursorStatic {
@@ -163,7 +164,7 @@ func TestURLViewRendersBarCursorOnlyInTextInsertMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewURL() error = %v", err)
 	}
-	screen := newScreen([]request.Request{{URL: parsedURL}})
+	screen := newScreen([]document.Document{{Request: request.Request{URL: parsedURL}}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -183,7 +184,7 @@ func TestURLViewRendersBarCursorOnlyInTextInsertMode(t *testing.T) {
 }
 
 func TestURLViewEmptyInsertModeDoesNotLeakANSISequence(t *testing.T) {
-	screen := newScreen([]request.Request{{}})
+	screen := newScreen([]document.Document{{}})
 	screen.focusedPanel = focusedPanelURL
 	screen = enterURLTextInsertMode(t, screen)
 
@@ -207,7 +208,7 @@ func TestURLNavigationWordMotionsMoveCursor(t *testing.T) {
 		t.Fatalf("NewURL() error = %v", err)
 	}
 
-	screen := newScreen([]request.Request{{URL: parsedURL}})
+	screen := newScreen([]document.Document{{Request: request.Request{URL: parsedURL}}})
 	screen.focusedPanel = focusedPanelURL
 
 	screen, _ = updateScreen(t, screen, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})

@@ -5,21 +5,76 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jzes/reqman/internal/config"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 	"github.com/jzes/reqman/internal/presentation/panels/response"
 )
+
+func TestSavingUsesDocumentAndSendingUsesOnlyRequest(t *testing.T) {
+	url, err := request.NewURL("https://example.com/users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := document.Document{
+		Name: "users.curl",
+		Path: filepath.Join(t.TempDir(), "users.curl"),
+		Request: request.Request{
+			Method: request.MethodPost,
+			URL:    url,
+			Headers: request.NewHeadersFrom(map[string][]string{
+				"Accept": {"application/json", "text/plain"},
+			}),
+			Body: `{"name":"Maria"}`,
+		},
+	}
+	writer := &fakeWriter{}
+	doer := &fakeDoer{response: request.Response{StatusCode: 200}}
+	scr := newScreenWithDeps([]document.Document{doc}, writer, doer)
+	if !scr.writeSelectedRequest("") {
+		t.Fatal("could not save document")
+	}
+	if !reflect.DeepEqual(writer.document, doc) {
+		t.Fatalf("writer received %+v, want %+v", writer.document, doc)
+	}
+	cmd := scr.startRequest()
+	if cmd == nil {
+		t.Fatal("could not start request")
+	}
+	scr, _ = updateScreen(t, scr, cmd())
+	if !reflect.DeepEqual(doer.request, doc.Request) {
+		t.Fatalf("sender received %+v, want %+v", doer.request, doc.Request)
+	}
+	if !reflect.DeepEqual(scr.documents[0], doc) {
+		t.Fatal("sending modified document content or storage metadata")
+	}
+}
+
+func TestBodyEditPreservesDocumentMetadata(t *testing.T) {
+	doc := document.Document{
+		Name:    "one.curl",
+		Path:    filepath.Join(t.TempDir(), "one.curl"),
+		Request: request.Request{Body: "old body"},
+	}
+	scr := newScreen([]document.Document{doc})
+	scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, body: "new body"})
+	doc.Request.Body = "new body"
+	if !reflect.DeepEqual(scr.documents[0], doc) {
+		t.Fatal("body edit changed document metadata")
+	}
+}
 
 func TestBodyExternalEditorKeyAndCompletion(t *testing.T) {
 	for _, mode := range []config.EditorMode{config.InLine, config.GUI, config.SidePanelTmux, config.SidePanelHerdr} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			t.Setenv("EDITOR", "true")
-			scr := newScreen([]request.Request{{Name: "one.curl", Body: `{}`}, {Name: "two.curl", Body: `[]`}})
+			scr := newScreen([]document.Document{{Name: "one.curl", Request: request.Request{Body: `{}`}}, {Name: "two.curl", Request: request.Request{Body: `[]`}}})
 			scr.config.EditorMode = mode
 			scr.focusedPanel = focusedPanelBody
 			scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -39,7 +94,7 @@ func TestBodyExternalEditorKeyAndCompletion(t *testing.T) {
 			}
 			scr.selectNextRequest()
 			scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, body: `{"saved":true}`})
-			if scr.requests[0].Body != `{"saved":true}` || scr.renderBody(80, 10) != `[]` || scr.editorCancel != nil {
+			if scr.documents[0].Request.Body != `{"saved":true}` || scr.renderBody(80, 10) != `[]` || scr.editorCancel != nil {
 				t.Fatal("edited wrong request")
 			}
 		})
@@ -47,9 +102,9 @@ func TestBodyExternalEditorKeyAndCompletion(t *testing.T) {
 }
 
 func TestBodyExternalEditorErrorPreservesBody(t *testing.T) {
-	scr := newScreen([]request.Request{{Body: `{}`}})
+	scr := newScreen([]document.Document{{Request: request.Request{Body: `{}`}}})
 	scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, err: errors.New("editor failed")})
-	if scr.requests[0].Body != `{}` || scr.renderBody(80, 10) != `{}` || scr.responseError == "" {
+	if scr.documents[0].Request.Body != `{}` || scr.renderBody(80, 10) != `{}` || scr.responseError == "" {
 		t.Fatal("editor failure not handled")
 	}
 	scr, _ = updateScreen(t, scr, bodyEditedMsg{index: 0, body: `{"saved":true}`})
@@ -60,7 +115,7 @@ func TestBodyExternalEditorErrorPreservesBody(t *testing.T) {
 
 func TestBodyExternalEditorMissingEditorAndEmptyList(t *testing.T) {
 	t.Setenv("EDITOR", "")
-	scr := newScreen([]request.Request{{Body: `{}`}})
+	scr := newScreen([]document.Document{{Request: request.Request{Body: `{}`}}})
 	scr.config.EditorMode = config.GUI
 	scr.focusedPanel = focusedPanelBody
 	scr, cmd := updateScreen(t, scr, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -79,7 +134,7 @@ func TestBodyExternalEditorMissingEditorAndEmptyList(t *testing.T) {
 func TestQuitCancelsBodyEditor(t *testing.T) {
 	for _, quit := range []string{"ctrl+c", ":q", ":wq"} {
 		t.Run(quit, func(t *testing.T) {
-			scr := newScreenWithDeps([]request.Request{{Name: "test.curl"}}, &fakeWriter{}, nil)
+			scr := newScreenWithDeps([]document.Document{{Name: "test.curl"}}, &fakeWriter{}, nil)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			scr.editorCancel = cancel
@@ -103,7 +158,7 @@ func TestResponseExternalEditorKeyAndCompletion(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			t.Setenv("EDITOR", "true")
-			scr := newScreen([]request.Request{{Body: "request body"}})
+			scr := newScreen([]document.Document{{Request: request.Request{Body: "request body"}}})
 			scr.config.EditorMode = mode
 			scr.focusedPanel = focusedPanelResponse
 			scr.hasResponse = true
@@ -128,7 +183,7 @@ func TestResponseExternalEditorKeyAndCompletion(t *testing.T) {
 			if scr.editorCancel != nil || scr.responseError != "" || !scr.insertMode || scr.focusedPanel != focusedPanelResponse {
 				t.Fatal("response editor did not return to tab navigation")
 			}
-			if !scr.hasResponse || scr.response.Body != "plain text response" || scr.requests[0].Body != "request body" {
+			if !scr.hasResponse || scr.response.Body != "plain text response" || scr.documents[0].Request.Body != "request body" {
 				t.Fatal("editor changed response or request")
 			}
 		})
@@ -150,7 +205,7 @@ printf 'discard me' > "$2"
 		t.Fatal(err)
 	}
 	t.Setenv("EDITOR", "'"+editor+"' --wait")
-	scr := newScreen([]request.Request{{Body: "request text"}})
+	scr := newScreen([]document.Document{{Request: request.Request{Body: "request text"}}})
 	scr.config.EditorMode = config.GUI
 	scr.focusedPanel = focusedPanelResponse
 	scr.hasResponse = true
@@ -162,7 +217,7 @@ printf 'discard me' > "$2"
 		t.Fatal("no editor command")
 	}
 	scr, _ = updateScreen(t, scr, cmd())
-	if scr.responseError != "" || scr.editorCancel != nil || scr.response.Body != "response text\n" || scr.response.StatusCode != 200 || scr.requests[0].Body != "request text" {
+	if scr.responseError != "" || scr.editorCancel != nil || scr.response.Body != "response text\n" || scr.response.StatusCode != 200 || scr.documents[0].Request.Body != "request text" {
 		t.Fatal("response buffer was not discarded cleanly")
 	}
 	path, err := os.ReadFile(log)
@@ -198,7 +253,7 @@ func TestResponseEditorUsesSelectedTab(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("EDITOR", "'"+editor+"'")
-			scr := newScreen([]request.Request{{Body: "request body"}})
+			scr := newScreen([]document.Document{{Request: request.Request{Body: "request body"}}})
 			scr.config.EditorMode = config.GUI
 			scr.focusedPanel = focusedPanelResponse
 			scr.hasResponse = true
@@ -231,7 +286,7 @@ func TestResponseEditorUsesSelectedTab(t *testing.T) {
 			if scr.responseError != "" || scr.editorCancel != nil || !scr.insertMode || scr.responsePanel.SelectedTab() != tc.tab {
 				t.Fatal("editor did not return to selected tab")
 			}
-			if !scr.hasResponse || scr.response.Body != "response body\n" || scr.response.Headers.Values("X-Test")[0] != "one" || scr.requests[0].Body != "request body" {
+			if !scr.hasResponse || scr.response.Body != "response body\n" || scr.response.Headers.Values("X-Test")[0] != "one" || scr.documents[0].Request.Body != "request body" {
 				t.Fatal("editing changed request or response")
 			}
 		})
@@ -243,7 +298,7 @@ func TestResponseEditorErrorIsNonFatalAndPreservesResponse(t *testing.T) {
 		t.Run(editor, func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			t.Setenv("EDITOR", editor)
-			scr := newScreen([]request.Request{{Body: "request"}})
+			scr := newScreen([]document.Document{{Request: request.Request{Body: "request"}}})
 			scr.config.EditorMode = config.GUI
 			scr.focusedPanel = focusedPanelResponse
 			scr.hasResponse = true
@@ -259,7 +314,7 @@ func TestResponseEditorErrorIsNonFatalAndPreservesResponse(t *testing.T) {
 			if strings.TrimSpace(editor) == "" && !strings.Contains(scr.responseError, "EDITOR is empty") {
 				t.Fatalf("missing EDITOR diagnostic: %s", scr.responseError)
 			}
-			if !scr.hasResponse || scr.response.Body != "response" || scr.requests[0].Body != "request" {
+			if !scr.hasResponse || scr.response.Body != "response" || scr.documents[0].Request.Body != "request" {
 				t.Fatal("editor failure lost existing content")
 			}
 			if !strings.Contains(scr.renderResponse(80), "editor") {

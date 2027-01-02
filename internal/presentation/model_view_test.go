@@ -8,11 +8,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/jzes/reqman/internal/config"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 )
 
 func TestViewRendersBodyAndResponsePanels(t *testing.T) {
-	screen := newScreen([]request.Request{{Name: "req.curl", Body: "{}"}})
+	screen := newScreen([]document.Document{{Name: "req.curl", Request: request.Request{Body: "{}"}}})
 	screen.width = 100
 	screen.height = 30
 
@@ -26,7 +27,7 @@ func TestViewRendersBodyAndResponsePanels(t *testing.T) {
 }
 
 func TestViewRendersRequestNamesWithoutExtension(t *testing.T) {
-	screen := newScreen([]request.Request{{Name: "books.curl"}})
+	screen := newScreen([]document.Document{{Name: "books.curl"}})
 
 	view := screen.View()
 	if !strings.Contains(view, "books") {
@@ -38,9 +39,9 @@ func TestViewRendersRequestNamesWithoutExtension(t *testing.T) {
 }
 
 func TestScreenLoadsOnlySelectedRequest(t *testing.T) {
-	loader := &countingLoader{requests: map[string]request.Request{
-		"one.curl": {Name: "one.curl", Body: "one"},
-		"two.curl": {Name: "two.curl", Body: "two"},
+	loader := &countingLoader{documents: map[string]document.Document{
+		"one.curl": {Name: "one.curl", Request: request.Request{Body: "one"}},
+		"two.curl": {Name: "two.curl", Request: request.Request{Body: "two"}},
 	}}
 	screen := NewScreen([]string{"one.curl", "two.curl"}, nil, nil, loader, config.Default())
 
@@ -58,7 +59,7 @@ func TestScreenLoadsOnlySelectedRequest(t *testing.T) {
 }
 
 func TestViewRendersTopBar(t *testing.T) {
-	screen := newScreen([]request.Request{{Name: "req.curl"}})
+	screen := newScreen([]document.Document{{Name: "req.curl"}})
 	screen.width = 80
 
 	view := ansiSequencePattern.ReplaceAllString(screen.View(), "")
@@ -72,11 +73,11 @@ func TestViewRendersTopBar(t *testing.T) {
 }
 
 func TestRequestsPanelScrollsToSelectedRequest(t *testing.T) {
-	requests := make([]request.Request, 10)
-	for i := range requests {
-		requests[i] = request.Request{Name: fmt.Sprintf("req-%d.curl", i+1)}
+	documents := make([]document.Document, 10)
+	for i := range documents {
+		documents[i] = document.Document{Name: fmt.Sprintf("req-%d.curl", i+1)}
 	}
-	screen := newScreen(requests)
+	screen := newScreen(documents)
 	screen.height = 6
 	screen.focusedPanel = focusedPanelRequests
 

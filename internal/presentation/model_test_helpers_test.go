@@ -8,17 +8,18 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/jzes/reqman/internal/config"
+	"github.com/jzes/reqman/internal/domain/document"
 	"github.com/jzes/reqman/internal/domain/request"
 )
 
 type fakeWriter struct {
-	request request.Request
-	calls   int
-	err     error
+	document document.Document
+	calls    int
+	err      error
 }
 
-func (w *fakeWriter) WriteToFile(req request.Request) error {
-	w.request = req
+func (w *fakeWriter) WriteToFile(doc document.Document) error {
+	w.document = doc
 	w.calls++
 	return w.err
 }
@@ -51,46 +52,46 @@ func enterURLTextInsertMode(t *testing.T, screen Screen) Screen {
 	return screen
 }
 
-func newScreen(requests []request.Request) Screen {
-	return newScreenWithDeps(requests, nil, nil)
+func newScreen(documents []document.Document) Screen {
+	return newScreenWithDeps(documents, nil, nil)
 }
 
-func newScreenWithDeps(requests []request.Request, writer *fakeWriter, doer *fakeDoer) Screen {
-	paths := make([]string, len(requests))
-	requestsByPath := make(map[string]request.Request, len(requests))
-	for i, req := range requests {
-		path := req.Path
+func newScreenWithDeps(documents []document.Document, writer *fakeWriter, doer *fakeDoer) Screen {
+	paths := make([]string, len(documents))
+	documentsByPath := make(map[string]document.Document, len(documents))
+	for i, doc := range documents {
+		path := doc.Path
 		if path == "" {
-			path = req.Name
+			path = doc.Name
 		}
 		if path == "" {
 			path = fmt.Sprintf("req-%d.curl", i)
 		}
 		paths[i] = path
-		requestsByPath[path] = req
+		documentsByPath[path] = doc
 	}
-	return NewScreen(paths, writer, doer, fakeLoader{requests: requestsByPath}, config.Default())
+	return NewScreen(paths, writer, doer, fakeLoader{documents: documentsByPath}, config.Default())
 }
 
 type fakeLoader struct {
-	requests map[string]request.Request
+	documents map[string]document.Document
 }
 
-func (l fakeLoader) Load(path string) (request.Request, error) {
-	return l.requests[path], nil
+func (l fakeLoader) Load(path string) (document.Document, error) {
+	return l.documents[path], nil
 }
 
 type countingLoader struct {
-	requests map[string]request.Request
-	calls    map[string]int
+	documents map[string]document.Document
+	calls     map[string]int
 }
 
-func (l *countingLoader) Load(path string) (request.Request, error) {
+func (l *countingLoader) Load(path string) (document.Document, error) {
 	if l.calls == nil {
 		l.calls = make(map[string]int)
 	}
 	l.calls[path]++
-	return l.requests[path], nil
+	return l.documents[path], nil
 }
 
 func updateScreen(t *testing.T, screen Screen, msg tea.Msg) (Screen, tea.Cmd) {

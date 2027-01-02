@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/jzes/reqman/internal/adapter/requestcurl"
-	"github.com/jzes/reqman/internal/domain/request"
+	"github.com/jzes/reqman/internal/domain/document"
 )
 
 func TestWriterSetsPathFromDirectoryWhenRequestHasNoPath(t *testing.T) {
@@ -15,7 +15,7 @@ func TestWriterSetsPathFromDirectoryWhenRequestHasNoPath(t *testing.T) {
 		requestcurl.Extension: {Format: requestcurl.Format},
 	}), dir)
 
-	if err := writer.WriteToFile(request.Request{Name: "req.curl"}); err != nil {
+	if err := writer.WriteToFile(document.Document{Name: "req.curl"}); err != nil {
 		t.Fatalf("WriteToFile() error = %v", err)
 	}
 

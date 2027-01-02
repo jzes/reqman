@@ -62,7 +62,7 @@ func hasAnyPrefix(arg string, prefixes []string) bool {
 
 func flagValue(args []string, index int) (string, int, error) {
 	if index+1 >= len(args) {
-		return "", index, fmt.Errorf("missing value for %s", args[index])
+		return "", index, fmt.Errorf(missingFlagValueErrorFormat, args[index])
 	}
 
 	return args[index+1], index + 1, nil
@@ -89,7 +89,7 @@ func parseMethod(value string) (request.Method, error) {
 	case string(request.MethodTrace):
 		return request.MethodTrace, nil
 	default:
-		return "", fmt.Errorf("unsupported HTTP method %q", value)
+		return "", fmt.Errorf(unsupportedMethodErrorFormat, value)
 	}
 }
 

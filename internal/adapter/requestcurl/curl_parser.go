@@ -1,6 +1,7 @@
 package requestcurl
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jzes/reqman/internal/domain/request"
@@ -9,19 +10,16 @@ import (
 
 const Extension = ".curl"
 
-func Parse(name, path string, content []byte) (request.Request, error) {
+func Parse(content []byte) (request.Request, error) {
 	args, err := curlArgs(content)
 	if err != nil {
-		return request.Request{}, fmt.Errorf("parse curl file %q: %w", path, err)
+		return request.Request{}, fmt.Errorf(parseCommandErrorFormat, err)
 	}
 
 	parsed, err := requestFromArgs(args)
 	if err != nil {
-		return request.Request{}, fmt.Errorf("parse curl file %q: %w", path, err)
+		return request.Request{}, fmt.Errorf(parseCommandErrorFormat, err)
 	}
-
-	parsed.Name = name
-	parsed.Path = path
 
 	return parsed, nil
 }
@@ -33,11 +31,11 @@ func curlArgs(content []byte) ([]string, error) {
 	}
 
 	if len(args) == 0 {
-		return nil, fmt.Errorf("missing curl command")
+		return nil, errors.New(missingCommandErrorMessage)
 	}
 
 	if args[0] != "curl" {
-		return nil, fmt.Errorf("expected curl command")
+		return nil, errors.New(expectedCommandErrorMessage)
 	}
 
 	return args[1:], nil
